@@ -1,5 +1,5 @@
 --!strict
--- Pure validation of the versioned preview-only format. No Studio dependencies.
+-- Pure validation of the versioned proposal format. No Studio dependencies.
 local Proposal = {}
 
 local baseKeys: { [string]: boolean } = table.freeze({

@@ -48,7 +48,10 @@ relative to that root, so no modules need to live inside a game service.
   before rendering, with shared test fixtures. `src/UI/ProposalView.luau`
   builds only disposable native widget children using fixed classes; buttons
   are inert TextLabels. No reference to authored place instances is accepted.
-  There is no proposal apply endpoint or generated code execution.
+  There is no remote proposal apply endpoint or generated code execution.
+  The local explicit approval action consumes a frozen reviewed proposal;
+  ProposalApplicator and ProposalGeneration build a create-only ScreenGui
+  and publish it in one history recording.
 
 ## Expected future boundaries
 

@@ -2,6 +2,8 @@
 local Config = require(script.Parent.Parent.Core.Config)
 local Protocol = require(script.Parent.Parent.Core.BridgeProtocol)
 local Proposal = require(script.Parent.Parent.Core.ProposalValidator)
+local Generation = require(script.Parent.Parent.Core.ProposalGeneration)
+local Applicator = require(script.Parent.ProposalApplicator)
 local HierarchyModel = require(script.Parent.Parent.Core.HierarchyModel)
 local BridgeView = require(script.Parent.Parent.UI.BridgeView)
 local Controller = {}
@@ -65,6 +67,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local providerInfo: any = nil
     local asking = false
     local proposalMode = false
+    local reviewed: any = nil
+    local applying = false
 
     local function release(token: string, id: string)
         -- Best effort; the companion also expires an abandoned session.
@@ -80,6 +84,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         providerInfo = nil
         asking = false
         proposalMode = false
+        reviewed = nil
         local token, id = secret, session
         secret, session = nil, nil
         if token and id then release(token, id) end
@@ -170,7 +175,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local function ask(shareHierarchy: boolean)
         local token, id = secret, session
         local ticket = generation
-        if not providerReady or asking or not token or not id or not alive(ticket) then return end
+        if not providerReady or asking or applying or not token or not id or not alive(ticket) then return end
         local prompt = view.Prompt.Text
         if not Protocol.validPrompt(prompt) then
             view.SetAnswer("Enter a question of 1–2000 characters.")
@@ -189,6 +194,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             payload.snapshot = metadata
         end
         asking = true
+        reviewed = nil
         view.Prompt.Text = ""
         view.SetBusy(true)
         view.Proposal.SetProposal(nil)
@@ -229,7 +235,9 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
                     asking = false
                     view.SetBusy(false)
                     if proposing and result.status == "done" then
-                        if view.Proposal.SetProposal(result.proposal) then
+                        local candidate = Generation.review(result.proposal, Proposal.validate)
+                        if candidate and view.Proposal.SetProposal(candidate) then
+                            reviewed = candidate
                             view.SetAnswer("Proposal ready for review. Nothing changed in your place.")
                         else
                             view.SetAnswer("Preview could not be rendered. Nothing changed.")
@@ -246,16 +254,38 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     end
 
     table.insert(connections, view.Mode.Activated:Connect(function()
-        if asking or not providerReady or not alive(generation) then return end
+        if asking or applying or not providerReady or not alive(generation) then return end
         proposalMode = not proposalMode
+        reviewed = nil
         view.SetMode(proposalMode)
         view.Proposal.SetProposal(nil)
         view.SetAnswer("")
     end))
     table.insert(connections, view.Proposal.Discard.Activated:Connect(function()
-        if not asking then
+        if not asking and not applying then
+            reviewed = nil
             view.Proposal.SetProposal(nil)
             view.SetAnswer("Proposal discarded.")
+        end
+    end))
+    table.insert(connections, view.Proposal.Apply.Activated:Connect(function()
+        if asking or applying or not proposalMode or not reviewed or not alive(generation) then return end
+        -- The explicit local button is the only approval path. Consume the
+        -- immutable reviewed snapshot before mutation so double clicks cannot repeat it.
+        local approved = reviewed
+        reviewed = nil
+        applying = true
+        view.SetBusy(true)
+        view.Proposal.SetProposal(nil)
+        local called, ok, result = pcall(Applicator.apply, approved, true)
+        applying = false
+        view.SetBusy(false)
+        if called and ok then
+            view.SetAnswer("Created " .. result.Name .. " in StarterGui. Use Studio Undo / Redo.")
+        elseif called then
+            view.SetAnswer("GUI creation failed: " .. tostring(result))
+        else
+            view.SetAnswer("GUI creation failed unexpectedly. Review StarterGui and Studio history.")
         end
     end))
     table.insert(connections, view.Ask.Activated:Connect(function() ask(false) end))

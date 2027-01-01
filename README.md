@@ -14,10 +14,10 @@ proprietary UI format.
 > **Development status:** Viora currently contains its plugin project
 > foundation, a dockable Studio workspace, a GUI hierarchy inspector and
 > manual GUI editing, an optional local read-only MCP connection, and
-> opt-in text advice and structured, preview-only GUI design proposals
+> opt-in text advice and structured GUI design proposals with review and approved creation
 > from a configured AI model.
-> It does not yet include image understanding, applying AI-generated GUI
-> designs to a place, or code generation.
+> It does not yet include image understanding, modifying existing GUIs through AI,
+> or code generation.
 > Those capabilities are design goals, not features of this build.
 
 ## Intended capabilities
@@ -26,8 +26,8 @@ proprietary UI format.
 
 Viora can interpret natural-language requests into validated designs for
 frames, text labels and buttons in a disposable preview. A review lists
-each proposed element and its properties. The proposal does not create
-authored GUI instances in the place. Manual editing remains available in
+each proposed element and its properties. The preview does not create authored instances. After explicit approval,
+Viora creates a separate ScreenGui under StarterGui in one undoable edit. Manual editing remains available in
 Studio's Explorer, Properties and Viora's editor.
 
 ### Work from visual references
@@ -55,7 +55,7 @@ The local Model Context Protocol (MCP) companion can expose bounded GUI
 hierarchy and selection metadata to a compatible MCP client. The companion also supports direct text requests to OpenAI or a local
 OpenAI-compatible model service such as Ollama. A developer can send a
 question alone or explicitly include bounded GUI hierarchy metadata.
-Results are plain-text design advice or validated preview-only proposals,
+Results are plain-text design advice or validated proposals for review and optional creation,
 not executable instructions or changes.
 Model availability and costs depend on the configured service; local
 inference can run without a hosted API key.
@@ -143,7 +143,7 @@ The panel shows its status and version. Inspection is limited to authored
 StarterGui content, excludes scripts and unrelated objects, and displays up to
 400 items and 32 nesting levels (root children are level zero). World-space
 GUI outside StarterGui and live PlayerGui instances are not inspected. AI
-proposals remain in the plugin preview and do not generate authored instances.
+proposals remain in the preview until explicitly approved for creation.
 
 ### Supported editing
 
@@ -234,8 +234,11 @@ Invalid or truncated proposals are rejected rather than repaired or executed.
 
 Click **Discard proposal** to remove the temporary preview. Starting a new
 request, changing mode, or disconnecting also clears it. The preview never
-writes to StarterGui or creates a Studio history entry. Applying a design
-to authored GUI is not available in this build. See the
+writes to StarterGui or creates a Studio history entry. Click **Approve and
+create new ScreenGui** to create the reviewed hierarchy as a separate GUI.
+Existing objects are not replaced. Use Studio Undo / Redo to reverse or restore
+the entire creation. If generation fails, Viora cancels the recording and
+attempts to remove any newly created objects. See the
 [proposal format and validation rules](docs/GUI_PROPOSALS.md).
 
 ## Project structure
@@ -279,7 +282,7 @@ Viora-Roblox-Plug-In/
 │   ├── test_providers.py
 │   ├── test_proposals.py
 │   ├── fixtures/proposals.json
-│   └── luau/ (editor.luau, bridge.luau, proposals.luau)
+│   └── luau/ (editor.luau, bridge.luau, proposals.luau, generation.luau)
 ├── LICENSE
 └── README.md
 ```
@@ -297,6 +300,7 @@ python3 -m unittest discover -s tests -v
 lune run tests/luau/editor
 lune run tests/luau/bridge
 lune run tests/luau/proposals
+lune run tests/luau/generation
 ```
 
 These tests verify the Rojo mapping, required files, licensing,

@@ -84,3 +84,13 @@ CI validates source wiring, pure Luau behavior and packaging; these interactive 
 6. Verify both prompt-only and opt-in metadata paths. Compare StarterGui
    and Studio undo history before and after the entire review. Neither should
    change. Manual editing must still work.
+
+7. Review a valid proposal without approval; verify no authored instance is created.
+8. Click **Approve and create new ScreenGui**. Verify exactly one new ScreenGui
+   under StarterGui, correct nesting, native buttons, text and styling, and no
+   edits to pre-existing GUI. Try another proposal with the same root name;
+   verify a unique name.
+9. Use Studio Undo, then Redo. Verify the whole hierarchy disappears and
+   returns as one action, with existing GUIs unchanged. Double-click approval
+   and verify only one GUI is created. Repeat after hiding the panel or
+   starting playtest; stale approvals must not create anything.

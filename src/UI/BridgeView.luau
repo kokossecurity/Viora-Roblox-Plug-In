@@ -176,7 +176,7 @@ function BridgeView.mount(parent: GuiObject, order: number): View
             elseif info then
                 provider.Text = (if info.kind == "openai" then "OpenAI (cloud)" else "Local model service") .. " · " .. info.model
                 consent.Text = (if info.kind == "openai" then "Sends data to OpenAI; charges may apply. " else "Sends data to the configured local service; it may relay data. ")
-                    .. "Click a send button to consent. Hierarchy sharing includes GUI names, classes and nesting. Replies are advice or preview-only proposals."
+                    .. "Click a send button to consent. Hierarchy sharing includes GUI names, classes and nesting. Replies are advice or proposals that require review and approval."
             end
         end,
         SetRoute = function(route)

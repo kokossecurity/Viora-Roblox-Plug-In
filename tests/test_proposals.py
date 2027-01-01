@@ -74,15 +74,19 @@ class ProposalValidationTests(unittest.TestCase):
     def test_preview_is_isolated_and_inert(self):
         view = (ROOT / "src/UI/ProposalView.luau").read_text()
         controller = (ROOT / "src/Studio/BridgeController.luau").read_text()
-        for forbidden in ("game:GetService", "StarterGui", "GuiMutator", "ChangeHistoryService", "loadstring", "Instance.new(node.class)"):
+        for forbidden in ("game:GetService", "GuiMutator", "ChangeHistoryService", "loadstring", "Instance.new(node.class)"):
             self.assertNotIn(forbidden, view)
         self.assertIn('Instance.new("TextLabel")', view)
-        self.assertEqual(view.count('Instance.new("TextButton")'), 1)  # discard control only
+        self.assertEqual(view.count('Instance.new("TextButton")'), 2)  # discard and approve controls
         self.assertIn("Validator.validate(value)", view)
         self.assertIn("previewRoot:Destroy()", view)
         self.assertIn("Proposal.validResponse(result)", controller)
         self.assertIn("view.Proposal.SetProposal(nil)", controller)
         self.assertNotIn("GuiMutator", controller)
+        self.assertIn("view.Proposal.Apply.Activated:Connect", controller)
+        self.assertIn("Generation.review(result.proposal, Proposal.validate)", controller)
+        self.assertEqual(controller.count("pcall(Applicator.apply, approved, true)"), 1)
+        self.assertIn("local approved = reviewed\n        reviewed = nil", controller)
 
 
 class ProposalBridgeTests(unittest.TestCase):

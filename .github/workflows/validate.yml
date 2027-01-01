@@ -38,6 +38,9 @@ jobs:
       - name: Run Luau proposal validation tests
         run: lune run tests/luau/proposals
 
+      - name: Run Luau GUI generation tests
+        run: lune run tests/luau/generation
+
       - name: Build plugin model
         run: |
           mkdir -p build

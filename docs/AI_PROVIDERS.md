@@ -76,7 +76,8 @@ variables; do not start a second companion.
    and the truncation flag. Do not enter secrets in a question or include
    secret-bearing GUI names.
 5. Review the plain-text answer, or switch to GUI proposal mode to receive a
-   validated disposable preview. Nothing is applied or executed. Each send
+   validated disposable preview. Nothing is applied automatically; the local
+   approval button can create a new ScreenGui without executing code. Each send
    is independent; previous questions and answers are not included. See
    [GUI proposal format](GUI_PROPOSALS.md).
 

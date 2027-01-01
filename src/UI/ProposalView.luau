@@ -6,6 +6,7 @@ local ProposalView = {}
 export type View = {
     SetProposal: (any) -> boolean,
     Discard: TextButton,
+    Apply: TextButton,
 }
 
 local function label(parent: GuiObject, order: number, text: string): TextLabel
@@ -44,7 +45,7 @@ function ProposalView.mount(parent: GuiObject, order: number): View
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Padding = UDim.new(0, 6)
     layout.Parent = section
-    local heading = label(section, 1, "Proposed design · preview only")
+    local heading = label(section, 1, "Proposed design · review before creating")
     heading.TextSize = 16
     heading.Font = Enum.Font.GothamBold
     local summary = label(section, 2, "")
@@ -73,6 +74,19 @@ function ProposalView.mount(parent: GuiObject, order: number): View
     discard.Font = Enum.Font.GothamMedium
     discard.Text = "Discard proposal"
     discard.Parent = section
+    local apply = Instance.new("TextButton")
+    apply.Name = "ApplyProposal"
+    apply.LayoutOrder = 7
+    apply.Size = UDim2.new(1, 0, 0, 44)
+    apply.BackgroundColor3 = Theme.Button
+    apply.BorderSizePixel = 0
+    apply.TextColor3 = Theme.Text
+    apply.TextSize = 13
+    apply.TextWrapped = true
+    apply.Font = Enum.Font.GothamMedium
+    apply.Text = "Approve and create new ScreenGui"
+    apply.Parent = section
+    label(section, 8, "Creates a separate GUI in StarterGui. Existing GUIs are not replaced. Undo / Redo in Studio.")
 
     local previewRoot: GuiObject? = nil
     local function clear()
@@ -138,7 +152,7 @@ function ProposalView.mount(parent: GuiObject, order: number): View
         return true
     end
 
-    return { SetProposal = setProposal, Discard = discard }
+    return { SetProposal = setProposal, Discard = discard, Apply = apply }
 end
 
 return table.freeze(ProposalView)

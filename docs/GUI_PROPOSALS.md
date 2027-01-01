@@ -21,9 +21,19 @@ relationships; buttons are inert labels. A preview is not a pixel-exact
 representation of a game screen.
 
 Discard it using **Discard proposal**. Switching mode, sending another
-request, or disconnecting clears the current proposal. There is no apply
-button or application endpoint. Review does not create, edit, or delete
-any authored instances, and does not add a Studio history recording.
+request, or disconnecting clears the current proposal. Review does not create, edit, or delete any authored instances, and does not
+add a Studio history recording. Click **Approve and create new ScreenGui**
+to publish the exact reviewed proposal to a uniquely named ScreenGui in
+StarterGui. This is a local Studio action, never an MCP or HTTP endpoint.
+
+Creation is limited to Edit mode and revalidates the frozen reviewed snapshot.
+A detached hierarchy is assembled using fixed native GUI classes and
+properties, then attached under StarterGui in one ChangeHistoryService
+recording. Existing instances are not replaced or edited. Studio Undo / Redo
+can reverse or restore the complete creation. Failed generation cancels the
+recording and cleans up newly created objects; a cleanup or history failure
+is reported. Approval is consumed when used, so another creation requires
+a new review. TextButtons are native buttons without scripts or event handlers.
 
 ## Version 1 format
 
@@ -73,4 +83,4 @@ Example (a panel and a decorative button):
 
 Both language validators run against the same contract fixtures in CI.
 The provider-to-companion exchange is tested with a simulated HTTP service.
-Real Studio preview rendering and live model quality require manual testing.
+Real Studio preview rendering, undo/redo behavior and live model quality require manual testing.
