@@ -65,3 +65,22 @@ CI validates source wiring, pure Luau behavior and packaging; these interactive 
    only if you explicitly approve the potential charges. Verify the configured
    destination is displayed and no API credential appears in Studio.
 8. Verify neither AI action modifies GUI objects or Studio history.
+
+## Structured GUI proposal review
+
+1. Configure a test model and authorize a read-only session. Switch to GUI
+   proposal mode; verify no provider request occurs during the mode change.
+2. Request a menu from prompt only. Verify a proposal has a summary, element
+   count, 16:9 preview and per-element review after a valid response.
+3. Check nested positions, sizes, colors, transparency and labels against the
+   review. Proposed buttons must be inert. Resize the dock; verify scrolling
+   and preview clipping and approximate text sizing remain usable.
+4. Test a malformed/fenced JSON response, unsupported class, extra property,
+   bad parent index and out-of-bounds geometry with a simulated provider.
+   No preview should be shown for rejected output.
+5. Discard a preview, request a replacement, switch to advice mode, disconnect,
+   hide the panel, and unload in separate tests. Old mockups must disappear;
+   an in-flight response must not reappear after disconnect.
+6. Verify both prompt-only and opt-in metadata paths. Compare StarterGui
+   and Studio undo history before and after the entire review. Neither should
+   change. Manual editing must still work.

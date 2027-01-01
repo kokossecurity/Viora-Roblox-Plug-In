@@ -1,6 +1,7 @@
 --!strict
 local Config = require(script.Parent.Parent.Core.Config)
 local Protocol = require(script.Parent.Parent.Core.BridgeProtocol)
+local Proposal = require(script.Parent.Parent.Core.ProposalValidator)
 local HierarchyModel = require(script.Parent.Parent.Core.HierarchyModel)
 local BridgeView = require(script.Parent.Parent.UI.BridgeView)
 local Controller = {}
@@ -62,6 +63,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local session: string? = nil
     local providerReady = false
     local asking = false
+    local proposalMode = false
 
     local function release(token: string, id: string)
         -- Best effort; the companion also expires an abandoned session.
@@ -75,6 +77,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         active = false
         providerReady = false
         asking = false
+        proposalMode = false
         local token, id = secret, session
         secret, session = nil, nil
         if token and id then release(token, id) end
@@ -82,6 +85,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             view.Token.Text = ""
             view.SetActive(false)
             view.SetBusy(false)
+            view.SetMode(false)
             view.SetProvider(nil)
             view.SetStatus(message, ok)
         end
@@ -169,7 +173,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             view.SetAnswer("Enter a question of 1–2000 characters.")
             return
         end
-        local payload: any = { session = id, prompt = prompt, consent = true }
+        local proposing = proposalMode
+        local payload: any = { session = id, prompt = prompt, consent = true, mode = if proposing then "proposal" else "advice" }
         if shareHierarchy then
             local ok, metadata = pcall(snapshot, "get_gui_hierarchy")
             if not ok then
@@ -181,6 +186,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         asking = true
         view.Prompt.Text = ""
         view.SetBusy(true)
+        view.Proposal.SetProposal(nil)
         view.SetAnswer("Waiting for provider…")
         task.spawn(function()
             local sent, response = request("/ai/start", token, payload)
@@ -196,14 +202,24 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             while alive(ticket) and os.clock() < deadline do
                 local ok, result = request("/ai/status", token, { session = id, id = requestId })
                 if not alive(ticket) then return end
-                if not ok or not Protocol.validAnswer(result) then
+                local valid = ok and (if proposing and result.status == "done"
+                    then Proposal.validResponse(result) else Protocol.validAnswer(result))
+                if not valid then
                     stop("AI response rejected; reconnect if needed.", false)
                     return
                 end
                 if result.status ~= "pending" then
                     asking = false
                     view.SetBusy(false)
-                    view.SetAnswer(result.text)
+                    if proposing and result.status == "done" then
+                        if view.Proposal.SetProposal(result.proposal) then
+                            view.SetAnswer("Proposal ready for review. Nothing changed in your place.")
+                        else
+                            view.SetAnswer("Preview could not be rendered. Nothing changed.")
+                        end
+                    else
+                        view.SetAnswer(result.text)
+                    end
                     return
                 end
                 task.wait(1)
@@ -212,6 +228,19 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         end)
     end
 
+    table.insert(connections, view.Mode.Activated:Connect(function()
+        if asking or not providerReady or not alive(generation) then return end
+        proposalMode = not proposalMode
+        view.SetMode(proposalMode)
+        view.Proposal.SetProposal(nil)
+        view.SetAnswer("")
+    end))
+    table.insert(connections, view.Proposal.Discard.Activated:Connect(function()
+        if not asking then
+            view.Proposal.SetProposal(nil)
+            view.SetAnswer("Proposal discarded.")
+        end
+    end))
     table.insert(connections, view.Ask.Activated:Connect(function() ask(false) end))
     table.insert(connections, view.AskWithHierarchy.Activated:Connect(function() ask(true) end))
     table.insert(connections, view.Toggle.Activated:Connect(function()

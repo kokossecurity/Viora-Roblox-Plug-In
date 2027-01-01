@@ -1,7 +1,7 @@
 # AI provider configuration
 
-Viora can request plain-text UI design advice through the local Python
-companion. AI is optional and disabled by default. MCP clients retain their
+Viora can request plain-text UI design advice or validated GUI mockups
+through the local Python companion. AI is optional and disabled by default. MCP clients retain their
 two read-only inspection tools; they cannot invoke the configured provider.
 
 ## Configure the companion
@@ -74,17 +74,20 @@ variables; do not start a second companion.
    hierarchy** also shares bounded StarterGui names, classes, nesting
    and the truncation flag. Do not enter secrets in a question or include
    secret-bearing GUI names.
-5. Review the plain-text answer. It is not applied or executed. Each send
-   is independent; previous questions and answers are not included.
+5. Review the plain-text answer, or switch to GUI proposal mode to receive a
+   validated disposable preview. Nothing is applied or executed. Each send
+   is independent; previous questions and answers are not included. See
+   [GUI proposal format](GUI_PROPOSALS.md).
 
 ## Safety and limitations
 
 Only one provider job can be outstanding, with no automatic retries or
-fallback providers. Requests ask for at most 1,024 output tokens using the
-appropriate provider field; the displayed answer is capped at 8,000 Unicode
-code points and the received response body at 256 KiB. Provider requests
+fallback providers. Advice requests ask for at most 1,024 output tokens; proposal requests ask
+for at most 4,096 using the appropriate provider field. Advice text is capped
+at 8,000 Unicode code points; proposal JSON is limited to 32 KiB and is never
+truncated or repaired. The received response body is capped at 256 KiB. Provider requests
 have a 60-second socket timeout and the panel stops waiting after about
-90 seconds. Non-text/tool responses are rejected. No provider tool calls,
+90 seconds. Tool responses, invalid proposal JSON and incomplete proposals are rejected. No provider tool calls,
 code execution, file access or automatic GUI mutations are available.
 
 The companion polls job status independently of MCP inspections, so a slow

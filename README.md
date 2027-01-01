@@ -14,19 +14,21 @@ proprietary UI format.
 > **Development status:** Viora currently contains its plugin project
 > foundation, a dockable Studio workspace, a GUI hierarchy inspector and
 > manual GUI editing, an optional local read-only MCP connection, and
-> opt-in text advice from a configured AI model.
-> It does not yet include image understanding, prompt-based GUI generation
-> or code generation.
+> opt-in text advice and structured, preview-only GUI design proposals
+> from a configured AI model.
+> It does not yet include image understanding, applying AI-generated GUI
+> designs to a place, or code generation.
 > Those capabilities are design goals, not features of this build.
 
 ## Intended capabilities
 
 ### Describe an interface
 
-Viora is intended to interpret natural-language requests and generate native
-Roblox UI components such as frames, text labels, buttons, scrolling
-containers and layout constraints. Generated results should remain editable
-in Roblox Studio's Explorer and Properties tools.
+Viora can interpret natural-language requests into validated designs for
+frames, text labels and buttons in a disposable preview. A review lists
+each proposed element and its properties. The proposal does not create
+authored GUI instances in the place. Manual editing remains available in
+Studio's Explorer, Properties and Viora's editor.
 
 ### Work from visual references
 
@@ -53,7 +55,8 @@ The local Model Context Protocol (MCP) companion can expose bounded GUI
 hierarchy and selection metadata to a compatible MCP client. The companion also supports direct text requests to OpenAI or a local
 OpenAI-compatible model service such as Ollama. A developer can send a
 question alone or explicitly include bounded GUI hierarchy metadata.
-Results are plain-text design advice, not executable instructions or changes.
+Results are plain-text design advice or validated preview-only proposals,
+not executable instructions or changes.
 Model availability and costs depend on the configured service; local
 inference can run without a hosted API key.
 
@@ -134,7 +137,8 @@ A successful build alone does not mean all future features are available.
 The panel shows its status and version. Inspection is limited to authored
 StarterGui content, excludes scripts and unrelated objects, and displays up to
 400 items and 32 nesting levels (root children are level zero). World-space
-GUI outside StarterGui and live PlayerGui instances are not inspected. AI generation is not yet available.
+GUI outside StarterGui and live PlayerGui instances are not inspected. AI
+proposals remain in the plugin preview and do not generate authored instances.
 
 ### Supported editing
 
@@ -196,7 +200,9 @@ Authorize the local connection in Studio. The panel displays the configured
 provider and model. Write a question and choose **Send prompt only** or
 **Send prompt + GUI hierarchy**. Each click explicitly authorizes one request
 and the indicated data sharing; nothing is sent just by connecting. Advice
-is displayed as text and cannot change GUI objects. Disconnecting discards
+is displayed as text and cannot change GUI objects. Switch the mode control
+to **GUI proposal (preview)** to ask for a structured design instead.
+Disconnecting discards
 pending answers, but cannot undo data already transmitted to a provider.
 
 Local mode targets a loopback service (default port 11434) and requires no
@@ -205,13 +211,35 @@ model; a local service can itself forward data. Hosted requests may incur
 charges and are subject to the provider's data policies. See
 [AI provider setup, limitations and privacy](docs/AI_PROVIDERS.md).
 
+## Review and preview AI designs
+
+In GUI proposal mode, describe a new interface and choose **Preview from
+prompt only** or **Preview from prompt + GUI hierarchy**. The first sends
+only the question; the second explicitly includes the same bounded metadata
+as the inspection tools. No request is sent by switching modes.
+
+The companion validates the model's JSON against a versioned allowlist.
+Studio independently validates it again before rendering. Supported
+proposals contain a single root Frame and up to 19 nested Frame, TextLabel
+or TextButton elements. Position and size are normalized to the parent;
+colors, transparency and text properties are bounded. The preview uses a
+16:9 canvas with inert buttons and approximate text scaling. The review
+lists names, classes, parent indices, relative bounds and styled properties.
+Invalid or truncated proposals are rejected rather than repaired or executed.
+
+Click **Discard proposal** to remove the temporary preview. Starting a new
+request, changing mode, or disconnecting also clears it. The preview never
+writes to StarterGui or creates a Studio history entry. Applying a design
+to authored GUI is not available in this build. See the
+[proposal format and validation rules](docs/GUI_PROPOSALS.md).
+
 ## Project structure
 
 ```text
 Viora-Roblox-Plug-In/
 ├── .github/workflows/validate.yml
 ├── default.project.json
-├── bridge/ (server.py, providers.py)
+├── bridge/ (server.py, providers.py, proposals.py)
 ├── rokit.toml
 ├── src/
 │   ├── init.server.luau
@@ -222,7 +250,8 @@ Viora-Roblox-Plug-In/
 │   │   ├── HierarchyModel.luau
 │   │   ├── PropertyRules.luau
 │   │   ├── HistoryTransaction.luau
-│   │   └── BridgeProtocol.luau
+│   │   ├── BridgeProtocol.luau
+│   │   └── ProposalValidator.luau
 │   ├── Studio/
 │   │   ├── DockController.luau
 │   │   ├── HierarchyController.luau
@@ -233,6 +262,7 @@ Viora-Roblox-Plug-In/
 │       ├── HierarchyView.luau
 │       ├── EditorView.luau
 │       ├── BridgeView.luau
+│       ├── ProposalView.luau
 │       ├── Panel.luau
 │       └── Theme.luau
 ├── docs/ARCHITECTURE.md
@@ -242,7 +272,9 @@ Viora-Roblox-Plug-In/
 │   ├── test_editor.py
 │   ├── test_bridge.py
 │   ├── test_providers.py
-│   └── luau/ (editor.luau, bridge.luau)
+│   ├── test_proposals.py
+│   ├── fixtures/proposals.json
+│   └── luau/ (editor.luau, bridge.luau, proposals.luau)
 ├── LICENSE
 └── README.md
 ```
@@ -259,12 +291,13 @@ Run the repository checks from its root:
 python3 -m unittest discover -s tests -v
 lune run tests/luau/editor
 lune run tests/luau/bridge
+lune run tests/luau/proposals
 ```
 
 These tests verify the Rojo mapping, required files, licensing,
 documentation, panel wiring, hierarchy inspection, editing and lifecycle structure.
 Python also executes localhost HTTP, MCP protocol and simulated AI provider integration tests without using paid APIs.
-Lune executes pure Luau validation, bridge protocol and mocked history transaction tests. GitHub Actions additionally
+Lune executes pure Luau validation, bridge protocol and mocked history transaction tests. Python and Luau share proposal contract fixtures. GitHub Actions additionally
 builds the Rojo model. These checks do **not** replace testing the
 loaded plugin in Roblox Studio. See the [Studio smoke test](docs/STUDIO_TESTING.md).
 

@@ -1,4 +1,4 @@
-"""Optional, text-only provider connections; never execute model output."""
+"""Optional provider connections; never execute model output."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -7,6 +7,11 @@ import json
 import re
 import ssl
 from typing import Mapping
+
+if __package__:
+    from .proposals import MAX_JSON_BYTES, PROPOSAL_SYSTEM, parse_proposal
+else:
+    from proposals import MAX_JSON_BYTES, PROPOSAL_SYSTEM, parse_proposal
 
 MAX_PROMPT = 2000
 MAX_ANSWER = 8000
@@ -62,6 +67,12 @@ class Provider:
         return {"kind": self.kind, "model": self.model}
 
     def ask(self, prompt: str, snapshot: dict | None) -> str:
+        return self._complete(prompt, snapshot, proposal=False)
+
+    def propose(self, prompt: str, snapshot: dict | None) -> dict:
+        return parse_proposal(self._complete(prompt, snapshot, proposal=True))
+
+    def _complete(self, prompt: str, snapshot: dict | None, *, proposal: bool) -> str:
         # Fixed destinations only; http.client does not follow redirects or use
         # environment proxies. TLS uses the system trust store for the hosted API.
         if self.kind == "local":
@@ -74,18 +85,19 @@ class Provider:
         payload = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": SYSTEM},
+                {"role": "system", "content": PROPOSAL_SYSTEM if proposal else SYSTEM},
                 {"role": "user", "content": json.dumps(
                     {"question": prompt, "gui_metadata": snapshot}, ensure_ascii=True
                 )},
             ],
             "stream": False,
         }
+        output_limit = 4096 if proposal else MAX_OUTPUT_TOKENS
         if self.kind == "openai":
             headers["Authorization"] = "Bearer " + self.api_key
-            payload.update(max_completion_tokens=MAX_OUTPUT_TOKENS, store=False)
+            payload.update(max_completion_tokens=output_limit, store=False)
         else:
-            payload["max_tokens"] = MAX_OUTPUT_TOKENS
+            payload["max_tokens"] = output_limit
         try:
             connection.request("POST", "/v1/chat/completions", json.dumps(payload).encode("utf-8"), headers)
             reply = connection.getresponse()
@@ -103,6 +115,13 @@ class Provider:
             answer = message["content"]
             if not isinstance(answer, str) or not answer.strip():
                 raise ProviderError("Provider returned no text.")
+            if proposal:
+                # Reject incomplete or oversized JSON rather than trimming or repairing it.
+                if data["choices"][0].get("finish_reason") in {"length", "content_filter"}:
+                    raise ProviderError("Incomplete proposal.")
+                if len(answer.encode("utf-8")) > MAX_JSON_BYTES or (self.api_key and self.api_key in answer):
+                    raise ProviderError("Invalid proposal response.")
+                return answer
             # Normalize invalid Unicode and cap what Studio can display.
             if self.api_key:
                 answer = answer.replace(self.api_key, "[redacted]")

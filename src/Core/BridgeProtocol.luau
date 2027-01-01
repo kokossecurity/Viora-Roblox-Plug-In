@@ -47,6 +47,9 @@ end
 
 function Protocol.validAnswer(value: any): boolean
     if type(value) ~= "table" then return false end
+    for key in value do
+        if key ~= "status" and key ~= "text" then return false end
+    end
     if value.status == "pending" then return value.text == nil end
     if value.status ~= "done" and value.status ~= "error" then return false end
     if type(value.text) ~= "string" or #value.text > 32000 then return false end

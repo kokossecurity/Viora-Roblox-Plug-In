@@ -37,13 +37,18 @@ relative to that root, so no modules need to live inside a game service.
 - `bridge/server.py` implements MCP stdio request handling and an isolated
   authenticated HTTP bridge with expiring sessions. It does not call editing
   modules or execute model output.
-- `bridge/providers.py` implements optional text-only provider connections with
+- `bridge/providers.py` implements optional advice and proposal provider connections with
   immutable process configuration, fixed destinations, TLS for hosted requests,
   bounded responses and no model tools. The companion handles one in-flight
   provider request asynchronously, tied to the authorized Studio session.
 - The Studio bridge exposes two explicit send actions (prompt only or prompt
-  plus bounded hierarchy). Results remain untrusted display text. There is
-  no automatic editing or generated code execution.
+  plus bounded hierarchy). Advice remains untrusted display text.
+- `bridge/proposals.py` validates versioned, bounded proposal JSON.
+  `src/Core/ProposalValidator.luau` independently validates the same contract
+  before rendering, with shared test fixtures. `src/UI/ProposalView.luau`
+  builds only disposable native widget children using fixed classes; buttons
+  are inert TextLabels. No reference to authored place instances is accepted.
+  There is no proposal apply endpoint or generated code execution.
 
 ## Expected future boundaries
 

@@ -1,5 +1,6 @@
 --!strict
 local Theme = require(script.Parent.Theme)
+local ProposalView = require(script.Parent.ProposalView)
 local BridgeView = {}
 
 export type View = {
@@ -13,6 +14,9 @@ export type View = {
     SetProvider: (any) -> (),
     SetBusy: (boolean) -> (),
     SetAnswer: (string) -> (),
+    Mode: TextButton,
+    SetMode: (boolean) -> (),
+    Proposal: ProposalView.View,
 }
 
 local function label(parent: GuiObject, order: number, value: string): TextLabel
@@ -128,9 +132,11 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         rounded.Parent = button
         return button
     end
-    local ask = askButton("AskAI", 4, "Send prompt only")
-    local askWithHierarchy = askButton("AskWithHierarchy", 5, "Send prompt + GUI hierarchy")
-    local answer = label(ai, 6, "")
+    local mode = askButton("AiMode", 4, "Mode: Design advice")
+    local ask = askButton("AskAI", 5, "Send prompt only")
+    local askWithHierarchy = askButton("AskWithHierarchy", 6, "Send prompt + GUI hierarchy")
+    local answer = label(ai, 7, "")
+    local proposal = ProposalView.mount(ai, 8)
     answer.TextColor3 = Theme.Text
     answer.RichText = false
     return {
@@ -139,18 +145,29 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         Prompt = prompt,
         Ask = ask,
         AskWithHierarchy = askWithHierarchy,
+        Mode = mode,
+        Proposal = proposal,
+        SetMode = function(proposing)
+            mode.Text = if proposing then "Mode: GUI proposal (preview)" else "Mode: Design advice"
+            ask.Text = if proposing then "Preview from prompt only" else "Send prompt only"
+            askWithHierarchy.Text = if proposing then "Preview from prompt + GUI hierarchy" else "Send prompt + GUI hierarchy"
+            prompt.PlaceholderText = if proposing then "Describe a new UI design (no secrets)" else "Ask for UI design advice (no secrets)"
+        end,
         SetProvider = function(info)
             ai.Visible = info ~= nil
             prompt.Text = ""
             answer.Text = ""
+            proposal.SetProposal(nil)
             if info then
                 provider.Text = (if info.kind == "openai" then "OpenAI (cloud)" else "Local model service") .. " · " .. info.model
                 consent.Text = (if info.kind == "openai" then "Sends data to OpenAI; charges may apply. " else "Sends data to the configured local service; it may relay data. ")
-                    .. "Click a send button to consent. Hierarchy sharing includes GUI names, classes and nesting. Replies are advice only."
+                    .. "Click a send button to consent. Hierarchy sharing includes GUI names, classes and nesting. Replies are advice or preview-only proposals."
             end
         end,
         SetBusy = function(busy)
             prompt.TextEditable = not busy
+            mode.Active = not busy
+            mode.AutoButtonColor = not busy
             ask.Active = not busy
             askWithHierarchy.Active = not busy
             ask.AutoButtonColor = not busy

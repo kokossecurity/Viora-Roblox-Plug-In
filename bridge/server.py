@@ -15,8 +15,10 @@ from typing import Any
 
 if __package__:
     from .providers import MAX_PROMPT, Provider
+    from .proposals import ProposalError, validate_proposal
 else:
     from providers import MAX_PROMPT, Provider
+    from proposals import ProposalError, validate_proposal
 
 HOST = "127.0.0.1"
 PORT = 47681
@@ -143,9 +145,11 @@ class BridgeState:
             self.ai_job = None
             self.condition.notify_all()
 
-    def start_ai(self, session: str, prompt: str, snapshot: dict | None):
+    def start_ai(self, session: str, prompt: str, snapshot: dict | None, mode: str = "advice"):
         with self.condition:
             self.check_session(session)
+            if mode not in ("advice", "proposal"):
+                raise BridgeError("Invalid AI mode.")
             if self.provider is None:
                 raise BridgeError("AI provider is disabled.")
             if self.ai_busy or self.ai_job is not None:
@@ -153,10 +157,10 @@ class BridgeState:
             job = {"id": secrets.token_hex(16), "status": "pending"}
             self.ai_job = job
             self.ai_busy = True
-            threading.Thread(target=self._run_ai, args=(session, job, prompt, snapshot), daemon=True).start()
+            threading.Thread(target=self._run_ai, args=(session, job, prompt, snapshot, mode), daemon=True).start()
             return job["id"]
 
-    def _run_ai(self, session, job, prompt, snapshot):
+    def _run_ai(self, session, job, prompt, snapshot, mode):
         result = {"status": "error", "text": "Provider request failed."}
         try:
             with self.condition:
@@ -165,7 +169,15 @@ class BridgeState:
                     return
             # The network call runs outside the bridge lock. Disconnect
             # invalidates the response, not an already transmitted request.
-            result = {"status": "done", "text": self.provider.ask(prompt, snapshot)}
+            if mode == "proposal":
+                proposal = self.provider.propose(prompt, snapshot)
+                if not validate_proposal(proposal):
+                    raise ProposalError("Invalid proposal.")
+                result = {"status": "done", "proposal": proposal}
+            else:
+                result = {"status": "done", "text": self.provider.ask(prompt, snapshot)}
+        except ProposalError:
+            result = {"status": "error", "text": "The model did not return a valid GUI proposal. Nothing changed."}
         except Exception:
             # Even provider error strings are not forwarded to the plugin.
             result = {"status": "error", "text": "Provider request failed. Check the model, credentials and service."}
@@ -277,13 +289,16 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid job identifier")
                 state.submit(body["session"], body["id"], body["result"])
                 return self.write_json(200, {"ok": True})
-            if self.path == "/ai/start" and set(body) in ({"session", "prompt", "consent"}, {"session", "prompt", "snapshot", "consent"}):
+            if self.path == "/ai/start" and ({"session", "prompt", "consent"} <= set(body) <= {"session", "prompt", "snapshot", "consent", "mode"}):
                 prompt, snapshot = body["prompt"], body.get("snapshot")
+                mode = body.get("mode", "advice")
+                if mode not in ("advice", "proposal"):
+                    raise ValueError("Invalid AI mode")
                 if body["consent"] is not True or not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
                     raise ValueError("Invalid AI request or missing consent")
                 if snapshot is not None and not valid_snapshot(snapshot):
                     raise ValueError("Invalid GUI metadata")
-                return self.write_json(200, {"id": state.start_ai(body["session"], prompt, snapshot)})
+                return self.write_json(200, {"id": state.start_ai(body["session"], prompt, snapshot, mode)})
             if self.path == "/ai/status" and set(body) == {"session", "id"}:
                 if not isinstance(body["id"], str) or not re.fullmatch(r"[a-f0-9]{32}", body["id"]):
                     raise ValueError("Invalid AI request identifier")
