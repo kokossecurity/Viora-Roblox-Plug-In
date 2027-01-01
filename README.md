@@ -81,14 +81,19 @@ without coupling Studio controls, AI communication and game editing.
 ## Requirements
 
 - Roblox Studio for loading and testing the plugin.
-- [Rojo](https://rojo.space/) for turning the Luau source tree into a
-  Roblox model.
+- [Rojo](https://rojo.space/) for building the plugin from source (not needed to install a prebuilt `.rbxm`).
 - [Rokit](https://github.com/rojo-rbx/rokit) (recommended) for installing
   the tool versions declared in `rokit.toml`.
 - Python 3.11 or newer for the optional local MCP server and repository tests.
   The server uses only the Python standard library.
 
-## Build and installation
+## Download and installation
+
+For a ready-to-install plugin, download `Viora.rbxm` from the [latest GitHub release](https://github.com/kokossecurity/Viora-Roblox-Plug-In/releases/latest) when a release is available. No Rojo or terminal is required. In Roblox Studio, open the **Plugins Folder** from the Plugins tab, copy `Viora.rbxm` there, and restart Studio if necessary. Viora then appears in the Plugins toolbar. This is a local plugin, not a Marketplace listing. Optional AI features still require the separately configured local companion service.
+
+For development builds, each successful push to `main` uploads a `Viora-rbxm` artifact to its GitHub Actions run. GitHub may require sign-in to download workflow artifacts. Version-tagged builds (`v*`) are published as release assets after validation passes. If no release has been published yet, use the Actions artifact or build from source below.
+
+## Build from source
 
 Clone the project and enter its folder:
 
