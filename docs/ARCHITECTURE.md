@@ -16,6 +16,12 @@ relative to that root, so no modules need to live inside a game service.
   synchronization, event connections and unload cleanup.
 - `src/UI/Panel.luau` mounts native widget content without accessing the
   place hierarchy. `src/UI/Theme.luau` defines its palette.
+- `src/Core/HierarchyModel.luau` builds bounded hierarchy snapshots from
+  supported StarterGui descendants, without mutations or Studio globals.
+- `src/Studio/HierarchyController.luau` owns the StarterGui and Selection
+  services, coalesces changes, validates row targets and disconnects listeners
+  when hidden or unloaded. Only Studio selection is written.
+- `src/UI/HierarchyView.luau` renders snapshots and selection highlights.
 - Prompt processing, AI transports and editing tools are not present yet.
 
 ## Expected future boundaries

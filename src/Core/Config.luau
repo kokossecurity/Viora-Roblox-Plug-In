@@ -8,4 +8,6 @@ return table.freeze({
     DefaultHeight = 520,
     MinWidth = 260,
     MinHeight = 220,
+    MaxHierarchyRows = 400,
+    MaxHierarchyDepth = 32,
 })

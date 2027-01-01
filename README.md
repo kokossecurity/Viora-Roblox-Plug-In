@@ -12,7 +12,8 @@ transitions and interaction logic rather than locking a project into a
 proprietary UI format.
 
 > **Development status:** Viora currently contains its plugin project
-> foundation and a dockable Studio workspace. It does not yet include
+> foundation, a dockable Studio workspace and a read-only GUI hierarchy
+> inspector. It does not yet include
 > AI connectivity, image understanding, GUI generation or code generation.
 > Those capabilities are design goals, not features of this build.
 
@@ -57,7 +58,10 @@ will require careful handling.
 This repository can be built as a Roblox plugin model. The entry script
 loads a modular bootstrap, creates a Viora toolbar and mounts a dockable
 workspace panel. The window can be opened, hidden, resized, floated or docked.
-The toolbar button reflects its visibility. **It does not create,
+The toolbar button reflects its visibility. The GUI hierarchy inspector lists
+StarterGui folders, UI containers, GUI objects and UI components. It updates
+on hierarchy changes and highlights Studio's selection. Clicking a row selects
+the corresponding instance in Explorer without changing the place. **It does not create,
 modify or delete UI in the current place.** No network requests are made.
 
 The code is intentionally minimal so future functionality can be added
@@ -111,10 +115,15 @@ A successful build alone does not mean all future features are available.
 2. In the **Plugins** tab, click the **Viora** toolbar button.
 3. Dock, float or resize the panel with Studio's window controls.
 4. Hide it using the toolbar, the window close control or **Hide panel**.
-5. If initialization fails, open **View → Output** and check for a Viora warning.
+5. Inspect StarterGui in the GUI hierarchy section. Click any row to select it in Studio.
+   Select items in Studio to see matching rows highlighted; use Refresh hierarchy if needed.
+6. If initialization fails, open **View → Output** and check for a Viora warning.
 
-The panel shows its status and version. No game UI is edited, and AI
-generation is not yet available.
+The panel shows its status and version. Inspection is limited to authored
+StarterGui content, excludes scripts and unrelated objects, and displays up to
+400 items and 32 nesting levels (root children are level zero). World-space
+GUI outside StarterGui and live PlayerGui instances are not inspected. No game
+UI is edited, and AI generation is not yet available.
 
 ## Project structure
 
@@ -128,13 +137,19 @@ Viora-Roblox-Plug-In/
 │   ├── Core/
 │   │   ├── Bootstrap.luau
 │   │   ├── Config.luau
-│   │   └── Logger.luau
-│   ├── Studio/DockController.luau
+│   │   ├── Logger.luau
+│   │   └── HierarchyModel.luau
+│   ├── Studio/
+│   │   ├── DockController.luau
+│   │   └── HierarchyController.luau
 │   └── UI/
+│       ├── HierarchyView.luau
 │       ├── Panel.luau
 │       └── Theme.luau
 ├── docs/ARCHITECTURE.md
-├── tests/test_scaffold.py
+├── tests/
+│   ├── test_scaffold.py
+│   └── test_hierarchy.py
 ├── LICENSE
 └── README.md
 ```
@@ -152,7 +167,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 These tests verify the Rojo mapping, required files, licensing,
-documentation, panel wiring and lifecycle structure. GitHub Actions additionally
+documentation, panel wiring, hierarchy inspection and lifecycle structure. GitHub Actions additionally
 builds the Rojo model. These checks do **not** replace testing the
 loaded plugin in Roblox Studio. See the [Studio smoke test](docs/STUDIO_TESTING.md).
 

@@ -1,6 +1,7 @@
 --!strict
 local Config = require(script.Parent.Parent.Core.Config)
 local Panel = require(script.Parent.Parent.UI.Panel)
+local HierarchyController = require(script.Parent.HierarchyController)
 local DockController = {}
 
 function DockController.start(studioPlugin: Plugin)
@@ -8,6 +9,7 @@ function DockController.start(studioPlugin: Plugin)
     local widget: DockWidgetPluginGui? = nil
     local toolbar: PluginToolbar? = nil
     local disposed = false
+    local stopInspection: (() -> ())? = nil
 
     local function track(connection: RBXScriptConnection)
         table.insert(connections, connection)
@@ -18,6 +20,10 @@ function DockController.start(studioPlugin: Plugin)
             return
         end
         disposed = true
+        if stopInspection then
+            stopInspection()
+            stopInspection = nil
+        end
         for _, connection in connections do
             connection:Disconnect()
         end
@@ -71,6 +77,7 @@ function DockController.start(studioPlugin: Plugin)
         end
 
         local view = Panel.mount(createdWidget)
+        stopInspection = HierarchyController.attach(createdWidget, view.Hierarchy)
         track(view.CloseButton.Activated:Connect(function()
             setVisible(false)
         end))

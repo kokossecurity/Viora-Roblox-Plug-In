@@ -1,6 +1,7 @@
 --!strict
 local Config = require(script.Parent.Parent.Core.Config)
 local Theme = require(script.Parent.Theme)
+local HierarchyView = require(script.Parent.HierarchyView)
 local Panel = {}
 
 local function vertical(parent: GuiObject, spacing: number)
@@ -42,7 +43,7 @@ local function label(parent: GuiObject, name: string, value: string, order: numb
     item.Parent = parent
 end
 
-function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton }
+function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton, Hierarchy: HierarchyView.View }
     local root = Instance.new("ScrollingFrame")
     root.Name = "VioraWorkspace"
     root.Size = UDim2.fromScale(1, 1)
@@ -83,7 +84,7 @@ function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton }
 
     local close = Instance.new("TextButton")
     close.Name = "ClosePanel"
-    close.LayoutOrder = 4
+    close.LayoutOrder = 5
     close.Size = UDim2.new(1, 0, 0, 36)
     close.BackgroundColor3 = Theme.Button
     close.BorderSizePixel = 0
@@ -94,8 +95,9 @@ function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton }
     close.AutoButtonColor = true
     close.Parent = root
     corners(close)
-    label(root, "Version", Config.Version, 5, 11, Theme.Muted, Enum.Font.Gotham)
-    return { CloseButton = close }
+    label(root, "Version", Config.Version, 6, 11, Theme.Muted, Enum.Font.Gotham)
+    local hierarchy = HierarchyView.mount(root, 4)
+    return { CloseButton = close, Hierarchy = hierarchy }
 end
 
 return table.freeze(Panel)
