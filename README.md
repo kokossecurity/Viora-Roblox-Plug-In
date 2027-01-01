@@ -89,9 +89,9 @@ without coupling Studio controls, AI communication and game editing.
 
 ## Download and installation
 
-For a ready-to-install plugin, download `Viora.rbxm` from the [latest GitHub release](https://github.com/kokossecurity/Viora-Roblox-Plug-In/releases/latest) when a release is available. No Rojo or terminal is required. In Roblox Studio, open the **Plugins Folder** from the Plugins tab, copy `Viora.rbxm` there, and restart Studio if necessary. Viora then appears in the Plugins toolbar. This is a local plugin, not a Marketplace listing. Optional AI features still require the separately configured local companion service.
+For a ready-to-install plugin, download `Viora.rbxm` from the [GitHub releases](https://github.com/kokossecurity/Viora-Roblox-Plug-In/releases) when a release is available. No Rojo or terminal is required. In Roblox Studio, open the **Plugins Folder** from the Plugins tab, copy `Viora.rbxm` there, and restart Studio if necessary. Viora then appears in the Plugins toolbar. This is a local plugin, not a Marketplace listing. Optional AI features still require the separately configured local companion service.
 
-For development builds, each successful push to `main` uploads a `Viora-rbxm` artifact to its GitHub Actions run. GitHub may require sign-in to download workflow artifacts. Version-tagged builds (`v*`) are published as release assets after validation passes. If no release has been published yet, use the Actions artifact or build from source below.
+For development builds, each successful push to `main` uploads a `Viora-rbxm` artifact to its GitHub Actions run. GitHub may require sign-in to download workflow artifacts. The first alpha and subsequent version-tagged builds (`v*`) are published as release assets after validation passes. Each release includes a SHA-256 checksum for verifying the plugin file. If no release has been published yet, use the Actions artifact or build from source below.
 
 ## Build from source
 
