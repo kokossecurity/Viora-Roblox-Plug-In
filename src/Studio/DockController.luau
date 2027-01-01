@@ -2,6 +2,7 @@
 local Config = require(script.Parent.Parent.Core.Config)
 local Panel = require(script.Parent.Parent.UI.Panel)
 local HierarchyController = require(script.Parent.HierarchyController)
+local EditorController = require(script.Parent.EditorController)
 local DockController = {}
 
 function DockController.start(studioPlugin: Plugin)
@@ -10,6 +11,7 @@ function DockController.start(studioPlugin: Plugin)
     local toolbar: PluginToolbar? = nil
     local disposed = false
     local stopInspection: (() -> ())? = nil
+    local stopEditor: (() -> ())? = nil
 
     local function track(connection: RBXScriptConnection)
         table.insert(connections, connection)
@@ -20,6 +22,10 @@ function DockController.start(studioPlugin: Plugin)
             return
         end
         disposed = true
+        if stopEditor then
+            stopEditor()
+            stopEditor = nil
+        end
         if stopInspection then
             stopInspection()
             stopInspection = nil
@@ -78,6 +84,7 @@ function DockController.start(studioPlugin: Plugin)
 
         local view = Panel.mount(createdWidget)
         stopInspection = HierarchyController.attach(createdWidget, view.Hierarchy)
+        stopEditor = EditorController.attach(createdWidget, view.Editor)
         track(view.CloseButton.Activated:Connect(function()
             setVisible(false)
         end))

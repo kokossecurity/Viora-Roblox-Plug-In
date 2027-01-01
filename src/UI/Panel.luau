@@ -2,6 +2,7 @@
 local Config = require(script.Parent.Parent.Core.Config)
 local Theme = require(script.Parent.Theme)
 local HierarchyView = require(script.Parent.HierarchyView)
+local EditorView = require(script.Parent.EditorView)
 local Panel = {}
 
 local function vertical(parent: GuiObject, spacing: number)
@@ -43,7 +44,7 @@ local function label(parent: GuiObject, name: string, value: string, order: numb
     item.Parent = parent
 end
 
-function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton, Hierarchy: HierarchyView.View }
+function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton, Hierarchy: HierarchyView.View, Editor: EditorView.View }
     local root = Instance.new("ScrollingFrame")
     root.Name = "VioraWorkspace"
     root.Size = UDim2.fromScale(1, 1)
@@ -79,12 +80,12 @@ function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton, Hi
     stroke.Thickness = 1
     stroke.Parent = card
     label(card, "StatusHeading", "Workspace ready", 1, 16, Theme.Accent, Enum.Font.GothamBold)
-    label(card, "StatusText", "The Studio panel is connected. No UI has been generated or edited.", 2, 13, Theme.Text, Enum.Font.Gotham)
+    label(card, "StatusText", "Inspect and edit authored GUI with Studio history.", 2, 13, Theme.Text, Enum.Font.Gotham)
     label(card, "ProviderStatus", "AI provider: not connected", 3, 12, Theme.Muted, Enum.Font.Gotham)
 
     local close = Instance.new("TextButton")
     close.Name = "ClosePanel"
-    close.LayoutOrder = 5
+    close.LayoutOrder = 6
     close.Size = UDim2.new(1, 0, 0, 36)
     close.BackgroundColor3 = Theme.Button
     close.BorderSizePixel = 0
@@ -95,9 +96,12 @@ function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton, Hi
     close.AutoButtonColor = true
     close.Parent = root
     corners(close)
-    label(root, "Version", Config.Version, 6, 11, Theme.Muted, Enum.Font.Gotham)
-    local hierarchy = HierarchyView.mount(root, 4)
-    return { CloseButton = close, Hierarchy = hierarchy }
+    label(root, "Version", Config.Version, 7, 11, Theme.Muted, Enum.Font.Gotham)
+    local hierarchy = HierarchyView.mount(root, 5)
+    local editor = EditorView.mount(root, 4)
+    -- Keep editing controls above the potentially long hierarchy list.
+
+    return { CloseButton = close, Hierarchy = hierarchy, Editor = editor }
 end
 
 return table.freeze(Panel)

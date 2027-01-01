@@ -47,7 +47,7 @@ class HierarchyTests(unittest.TestCase):
         self.assertIn("HierarchyController.attach(createdWidget, view.Hierarchy)", dock)
         self.assertLess(dock.index("stopInspection()"), dock.index("widget:Destroy()"))
         panel = source("UI/Panel.luau")
-        self.assertIn("HierarchyView.mount(root, 4)", panel)
+        self.assertIn("HierarchyView.mount(root, 5)", panel)
 
     def test_config_has_explicit_limits(self):
         config = source("Core/Config.luau")

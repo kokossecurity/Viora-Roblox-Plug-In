@@ -22,14 +22,22 @@ relative to that root, so no modules need to live inside a game service.
   services, coalesces changes, validates row targets and disconnects listeners
   when hidden or unloaded. Only Studio selection is written.
 - `src/UI/HierarchyView.luau` renders snapshots and selection highlights.
+- `src/Core/PropertyRules.luau` validates raw values using an explicit property
+  allowlist; `src/Core/HistoryTransaction.luau` wraps Studio history recording.
+- `src/Studio/GuiMutator.luau` is the only module that mutates authored GUI.
+  It checks scope, class compatibility, allowed properties and Edit mode.
+  Delete plans bind the selected identity, parent, name and descendant set.
+- `src/Studio/EditorController.luau` connects the editor view to selection,
+  history and mutation operations, and discards confirmation on selection or
+  visibility changes. `src/UI/EditorView.luau` owns editor controls only.
 - Prompt processing, AI transports and editing tools are not present yet.
 
 ## Expected future boundaries
 
 The Studio UI should not own AI provider credentials or mutate the game
-hierarchy directly. A future controller can translate user requests into
-validated editing operations, show previews, request permission before
-potentially destructive actions and apply changes through Studio services.
+hierarchy directly. The editor controller already uses validated editing operations and explicit
+deletion confirmation. Future AI operations must pass through similarly
+validated and reviewable boundaries.
 Remote AI or MCP connections should be optional, explicit and separate from
 the editing layer.
 

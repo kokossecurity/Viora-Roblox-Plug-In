@@ -12,8 +12,8 @@ transitions and interaction logic rather than locking a project into a
 proprietary UI format.
 
 > **Development status:** Viora currently contains its plugin project
-> foundation, a dockable Studio workspace and a read-only GUI hierarchy
-> inspector. It does not yet include
+> foundation, a dockable Studio workspace, a GUI hierarchy inspector and
+> manual GUI editing. It does not yet include
 > AI connectivity, image understanding, GUI generation or code generation.
 > Those capabilities are design goals, not features of this build.
 
@@ -35,9 +35,9 @@ to review and refine the output before applying changes.
 
 ### Refine in an editor
 
-The planned editing experience includes selecting elements, adjusting
-properties, improving spacing and layout, and iterating on designs without
-starting from scratch. Reversibility and visible changes are core goals.
+The editor currently supports selecting and editing individual elements,
+creating children and deleting GUI-only subtrees. More advanced visual layout,
+spacing and styling workflows are intended capabilities.
 
 ### Add animation and interaction
 
@@ -61,8 +61,11 @@ workspace panel. The window can be opened, hidden, resized, floated or docked.
 The toolbar button reflects its visibility. The GUI hierarchy inspector lists
 StarterGui folders, UI containers, GUI objects and UI components. It updates
 on hierarchy changes and highlights Studio's selection. Clicking a row selects
-the corresponding instance in Explorer without changing the place. **It does not create,
-modify or delete UI in the current place.** No network requests are made.
+the corresponding instance in Explorer without changing the place.
+The editor can create supported native GUI classes, apply validated properties,
+and delete a selected GUI after explicit confirmation. Edits are restricted to
+StarterGui in Studio Edit mode and recorded in Studio's Undo / Redo history.
+No network requests are made.
 
 The code is intentionally minimal so future functionality can be added
 without coupling Studio controls, AI communication and game editing.
@@ -73,7 +76,7 @@ without coupling Studio controls, AI communication and game editing.
 - [Rojo](https://rojo.space/) for turning the Luau source tree into a
   Roblox model.
 - [Rokit](https://github.com/rojo-rbx/rokit) (recommended) for installing
-  the Rojo version declared in `rokit.toml`.
+  the tool versions declared in `rokit.toml`.
 - Python 3.11 or newer only if you want to run the repository's tests.
 
 ## Build and installation
@@ -117,13 +120,29 @@ A successful build alone does not mean all future features are available.
 4. Hide it using the toolbar, the window close control or **Hide panel**.
 5. Inspect StarterGui in the GUI hierarchy section. Click any row to select it in Studio.
    Select items in Studio to see matching rows highlighted; use Refresh hierarchy if needed.
-6. If initialization fails, open **View → Output** and check for a Viora warning.
+6. Select StarterGui (or clear selection) to create a ScreenGui. Select a GUI container or object to create a compatible child. Click the Class control to cycle compatible classes, then Create child.
+7. Select one GUI instance, cycle the Property control, enter a value and click Apply property. Use Studio Undo / Redo to reverse or restore changes.
+8. To remove an instance, click Delete selected GUI, review the name and descendant count, then confirm or cancel.
+9. If initialization fails, open **View → Output** and check for a Viora warning.
 
 The panel shows its status and version. Inspection is limited to authored
 StarterGui content, excludes scripts and unrelated objects, and displays up to
 400 items and 32 nesting levels (root children are level zero). World-space
-GUI outside StarterGui and live PlayerGui instances are not inspected. No game
-UI is edited, and AI generation is not yet available.
+GUI outside StarterGui and live PlayerGui instances are not inspected. AI generation is not yet available.
+
+### Supported editing
+
+Creation includes ScreenGui, Frame, TextLabel, TextButton, TextBox,
+ImageLabel, ImageButton, ScrollingFrame, UICorner, UIStroke, UIListLayout
+and UIPadding. Parent compatibility is checked before creation. Property
+availability depends on the selected class: Name, Enabled, Visible,
+BackgroundTransparency, BackgroundColor3, Position, Size, Text, TextSize,
+TextColor3 and TextTransparency. Enter colors as six-digit RGB hex
+(e.g. #A080FF), booleans as true or false, and Position or Size as
+four comma-separated values (xScale, xOffset, yScale, yOffset).
+The editor only changes a single target at a time. Deletion is blocked
+if a subtree contains scripts or other non-GUI objects. If a valid Studio
+history recording cannot start, no change is attempted.
 
 ## Project structure
 
@@ -138,18 +157,25 @@ Viora-Roblox-Plug-In/
 │   │   ├── Bootstrap.luau
 │   │   ├── Config.luau
 │   │   ├── Logger.luau
-│   │   └── HierarchyModel.luau
+│   │   ├── HierarchyModel.luau
+│   │   ├── PropertyRules.luau
+│   │   └── HistoryTransaction.luau
 │   ├── Studio/
 │   │   ├── DockController.luau
-│   │   └── HierarchyController.luau
+│   │   ├── HierarchyController.luau
+│   │   ├── EditorController.luau
+│   │   └── GuiMutator.luau
 │   └── UI/
 │       ├── HierarchyView.luau
+│       ├── EditorView.luau
 │       ├── Panel.luau
 │       └── Theme.luau
 ├── docs/ARCHITECTURE.md
 ├── tests/
 │   ├── test_scaffold.py
-│   └── test_hierarchy.py
+│   ├── test_hierarchy.py
+│   ├── test_editor.py
+│   └── luau/editor.luau
 ├── LICENSE
 └── README.md
 ```
@@ -164,10 +190,12 @@ Run the repository checks from its root:
 
 ```sh
 python3 -m unittest discover -s tests -v
+lune run tests/luau/editor
 ```
 
 These tests verify the Rojo mapping, required files, licensing,
-documentation, panel wiring, hierarchy inspection and lifecycle structure. GitHub Actions additionally
+documentation, panel wiring, hierarchy inspection, editing and lifecycle structure.
+Lune executes pure Luau validation tests and mocked history transaction tests. GitHub Actions additionally
 builds the Rojo model. These checks do **not** replace testing the
 loaded plugin in Roblox Studio. See the [Studio smoke test](docs/STUDIO_TESTING.md).
 
