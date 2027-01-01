@@ -1,5 +1,11 @@
 --!strict
 local Protocol = {}
+Protocol.DefaultAiMode = "proposal"
+
+function Protocol.promptControls(ready: boolean, busy: boolean): (boolean, boolean)
+    -- Drafting is local; sending and switching modes require an authorized provider.
+    return not busy, ready and not busy
+end
 
 function Protocol.validToken(value: any): boolean
     return type(value) == "string" and #value == 64 and string.match(value, "^[a-f0-9]+$") ~= nil

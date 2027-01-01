@@ -119,3 +119,7 @@ CI validates source wiring, pure Luau behavior and packaging; these interactive 
    is rejected. Test playtest, disconnect, discard and mode change too.
 4. Try invalid properties, unsupported objects and RichText, and verify no
    writes. Simulate a provider returning a path, extra key or code; reject.
+
+## Prompt composer connection states
+
+Open a fresh panel without starting the companion. Verify the prompt and GUI proposal mode are visible, drafting works, and send buttons cannot submit. Connect with AI disabled and confirm the draft remains visible and sending stays disabled. Connect with a configured model and confirm both send buttons become available, then disconnect and verify sending is disabled again.

@@ -1,4 +1,5 @@
 --!strict
+local Protocol = require(script.Parent.Parent.Core.BridgeProtocol)
 local Theme = require(script.Parent.Theme)
 local ProposalView = require(script.Parent.ProposalView)
 local GuiEditView = require(script.Parent.GuiEditView)
@@ -50,11 +51,11 @@ function BridgeView.mount(parent: GuiObject, order: number): View
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Padding = UDim.new(0, 6)
     layout.Parent = section
-    local heading = label(section, 1, "Local MCP connection")
+    local heading = label(section, 1, "Prompt to GUI")
     heading.TextColor3 = Theme.Text
     heading.TextSize = 16
     heading.Font = Enum.Font.GothamBold
-    label(section, 2, "Optional. Allows a local client to read GUI names, classes, nesting and selection only. No remote code or edits. Hiding this panel disconnects.")
+    label(section, 2, "Connect the local AI companion below. MCP inspection stays read-only; GUI changes require your approval.")
     local token = Instance.new("TextBox")
     token.Name = "BridgeToken"
     token.LayoutOrder = 3
@@ -90,7 +91,7 @@ function BridgeView.mount(parent: GuiObject, order: number): View
     ai.Size = UDim2.new(1, 0, 0, 0)
     ai.AutomaticSize = Enum.AutomaticSize.Y
     ai.BackgroundTransparency = 1
-    ai.Visible = false
+    ai.Visible = true
     ai.Parent = section
     local aiLayout = Instance.new("UIListLayout")
     aiLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -100,6 +101,8 @@ function BridgeView.mount(parent: GuiObject, order: number): View
     provider.TextColor3 = Theme.Text
     local consent = label(ai, 2, "")
     local routed = false
+    local ready = false
+    local busy = false
     local prompt = Instance.new("TextBox")
     prompt.Name = "AiPrompt"
     prompt.LayoutOrder = 3
@@ -136,7 +139,7 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         rounded.Parent = button
         return button
     end
-    local mode = askButton("AiMode", 4, "Mode: Design advice")
+    local mode = askButton("AiMode", 4, "Mode: GUI proposal (preview)")
     local ask = askButton("AskAI", 5, "Send prompt only")
     local askWithHierarchy = askButton("AskWithHierarchy", 6, "Send prompt + GUI hierarchy")
     local answer = label(ai, 7, "")
@@ -152,6 +155,19 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         askWithHierarchy.Visible = not editing
         prompt.PlaceholderText = if editing then "Describe edits (selected properties and text will be shared)" elseif proposing then "Describe a new UI design (no secrets)" else "Ask for UI design advice (no secrets)"
     end
+    local function refreshControls()
+        local editable, sendEnabled = Protocol.promptControls(ready, busy)
+        prompt.TextEditable = editable
+        for _, button in {mode, ask, askWithHierarchy} do
+            button.Active = sendEnabled
+            button.AutoButtonColor = sendEnabled
+            button.TextColor3 = if sendEnabled then Theme.Text else Theme.Muted
+        end
+    end
+    setMode(Protocol.DefaultAiMode)
+    provider.Text = "AI not connected"
+    consent.Text = "You can draft a prompt now. Start a configured local companion, paste its authorization token above and connect before sending. No prompt is sent while disconnected."
+    refreshControls()
     answer.TextColor3 = Theme.Text
     answer.RichText = false
     return {
@@ -165,13 +181,15 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         Edit = edit,
         SetMode = setMode,
         SetProvider = function(info)
-            ai.Visible = info ~= nil
-            prompt.Text = ""
+            -- Keep the composer present and preserve unsent drafts on connection changes.
+            ready = Protocol.validProvider(info)
+            busy = false
             answer.Text = ""
             proposal.SetProposal(nil)
             edit.SetPlan(nil, nil)
             routed = info ~= nil and info.kind == "router"
-            setMode("advice")
+            setMode(Protocol.DefaultAiMode)
+            refreshControls()
             if routed then
                 provider.Text = "Router · ready"
                 local names = {}
@@ -185,6 +203,9 @@ function BridgeView.mount(parent: GuiObject, order: number): View
                 provider.Text = (if info.kind == "openai" then "OpenAI (cloud)" else "Local model service") .. " · " .. info.model
                 consent.Text = (if info.kind == "openai" then "Sends data to OpenAI; charges may apply. " else "Sends data to the configured local service; it may relay data. ")
                     .. "Click a send button to consent. Hierarchy sharing includes GUI names, classes and nesting. Replies are advice or proposals that require review and approval."
+            else
+                provider.Text = "AI unavailable"
+                consent.Text = "No authorized AI provider. Configure and start the local companion with a supported model, then connect or reconnect above. Your draft stays local."
             end
         end,
         SetRoute = function(route)
@@ -192,14 +213,9 @@ function BridgeView.mount(parent: GuiObject, order: number): View
                 provider.Text = if route then "Active route · local :" .. tostring(route.port) .. " · " .. route.model else "Router · waiting"
             end
         end,
-        SetBusy = function(busy)
-            prompt.TextEditable = not busy
-            mode.Active = not busy
-            mode.AutoButtonColor = not busy
-            ask.Active = not busy
-            askWithHierarchy.Active = not busy
-            ask.AutoButtonColor = not busy
-            askWithHierarchy.AutoButtonColor = not busy
+        SetBusy = function(value)
+            busy = value
+            refreshControls()
         end,
         SetAnswer = function(message)
             answer.Text = message

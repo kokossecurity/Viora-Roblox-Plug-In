@@ -68,7 +68,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local providerReady = false
     local providerInfo: any = nil
     local asking = false
-    local mode = "advice"
+    local mode = Protocol.DefaultAiMode
     local reviewedEdit: any = nil
     local capturedEdit: any = nil
     local selectionRevision = 0
@@ -88,7 +88,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         providerReady = false
         providerInfo = nil
         asking = false
-        mode = "advice"
+        mode = Protocol.DefaultAiMode
         reviewedEdit, capturedEdit = nil, nil
         reviewed = nil
         local token, id = secret, session
@@ -98,7 +98,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             view.Token.Text = ""
             view.SetActive(false)
             view.SetBusy(false)
-            view.SetMode("advice")
+            view.SetMode(Protocol.DefaultAiMode)
             view.SetProvider(nil)
             view.SetStatus(message, ok)
         end

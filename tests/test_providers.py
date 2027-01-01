@@ -250,6 +250,17 @@ class ProviderBridgeTests(unittest.TestCase):
         tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         self.assertEqual({t["name"] for t in tools}, {"get_selection", "get_gui_hierarchy"})
 
+    def test_prompt_composer_visible_without_provider(self):
+        root = Path(__file__).resolve().parents[1]
+        view = (root / "src/UI/BridgeView.luau").read_text()
+        controller = (root / "src/Studio/BridgeController.luau").read_text()
+        self.assertIn("ai.Visible = true", view)
+        self.assertNotIn("ai.Visible = info ~= nil", view)
+        self.assertIn("Protocol.promptControls(ready, busy)", view)
+        self.assertIn("local mode = Protocol.DefaultAiMode", controller)
+        self.assertIn("if not providerReady or asking", controller)
+        self.assertNotIn('prompt.Text = ""', view.split("SetProvider = function(info)")[1])
+
     def test_studio_uses_explicit_two_button_consent_and_no_mutator(self):
         root = Path(__file__).resolve().parents[1]
         controller = (root / "src/Studio/BridgeController.luau").read_text()

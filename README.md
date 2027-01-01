@@ -192,6 +192,8 @@ See [local bridge setup and security details](docs/MCP.md).
 
 ## Optional AI provider connection
 
+The Prompt to GUI composer is always visible and defaults to GUI proposal mode. You can draft a prompt while disconnected; sending is disabled until an authorized companion reports a configured AI provider. An MCP-only connection does not enable AI. Reconnect after configuring a provider.
+
 AI is disabled by default. Configure a provider or the optional local model router in the companion process
 environment before starting it. Set `VIORA_AI_PROVIDER` to `local` for a
 locally installed model service or `openai` for the hosted OpenAI API; set
