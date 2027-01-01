@@ -35,3 +35,12 @@ Test a local Viora model in a disposable blank place.
 8. If another plugin holds a history recording, try an edit and verify no mutation occurs when recording cannot start.
 
 CI validates source wiring, pure Luau behavior and packaging; these interactive checks require Studio.
+
+## Local MCP connection
+
+1. Start a compatible MCP client with the companion configured as described in MCP.md. Verify Studio does not send requests before authorization.
+2. Enter an invalid token and confirm it is rejected; use the correct token and approve only the localhost permission if prompted.
+3. Discover both tools and inspect a ScreenGui with nested objects. Verify only names, classes and depths are returned; compare selection results to the hierarchy.
+4. Select an unrelated Workspace instance and verify it is excluded. Confirm scripts and text property values are not exported.
+5. Disconnect, hide the panel, enter Play mode, and unload the plugin in separate tests. Verify calls fail rather than returning data. Reopen and explicitly reconnect.
+6. Stop the companion during inspection; confirm the plugin disconnects and no automatic reconnection occurs. Check existing editing and undo/redo behavior remains unchanged.

@@ -30,6 +30,9 @@ jobs:
       - name: Run Luau editor behavior tests
         run: lune run tests/luau/editor
 
+      - name: Run Luau bridge protocol tests
+        run: lune run tests/luau/bridge
+
       - name: Build plugin model
         run: |
           mkdir -p build

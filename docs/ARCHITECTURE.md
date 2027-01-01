@@ -30,7 +30,14 @@ relative to that root, so no modules need to live inside a game service.
 - `src/Studio/EditorController.luau` connects the editor view to selection,
   history and mutation operations, and discards confirmation on selection or
   visibility changes. `src/UI/EditorView.luau` owns editor controls only.
-- Prompt processing, AI transports and editing tools are not present yet.
+- `src/Core/BridgeProtocol.luau` validates the narrow companion protocol.
+- `src/Studio/BridgeController.luau` is the only network-enabled plugin module;
+  it creates explicitly authorized, visible/Edit-mode loopback sessions and
+  serializes bounded GUI metadata. `src/UI/BridgeView.luau` supplies controls.
+- `bridge/server.py` implements MCP stdio request handling and an isolated
+  authenticated HTTP bridge with expiring sessions. It does not call editing
+  modules or execute model output.
+- Prompt processing, AI provider transports and automated editing tools are not present yet.
 
 ## Expected future boundaries
 

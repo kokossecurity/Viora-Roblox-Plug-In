@@ -47,14 +47,12 @@ class ScaffoldTests(unittest.TestCase):
                     r"(?m)^\s*(?:local\s+\w+\s*=\s*)?plugin\s*[:=]",
                 )
 
-    def test_no_network_or_dynamic_execution(self) -> None:
-        runtime = "\n".join(
-            path.read_text(encoding="utf-8")
-            for path in (ROOT / "src").rglob("*.luau")
-        )
-        self.assertNotRegex(
-            runtime, r"HttpService|HttpGet|PostAsync|RequestAsync|loadstring"
-        )
+    def test_network_is_isolated_and_no_dynamic_execution(self) -> None:
+        for path in (ROOT / "src").rglob("*.luau"):
+            runtime = path.read_text(encoding="utf-8")
+            self.assertNotRegex(runtime, r"loadstring")
+            if path.name != "BridgeController.luau":
+                self.assertNotRegex(runtime, r"HttpService|HttpGet|PostAsync|RequestAsync")
 
     def test_dock_controller_wiring(self) -> None:
         controller = source("src/Studio/DockController.luau")

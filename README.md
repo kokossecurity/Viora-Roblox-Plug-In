@@ -13,8 +13,9 @@ proprietary UI format.
 
 > **Development status:** Viora currently contains its plugin project
 > foundation, a dockable Studio workspace, a GUI hierarchy inspector and
-> manual GUI editing. It does not yet include
-> AI connectivity, image understanding, GUI generation or code generation.
+> manual GUI editing, and an optional local read-only MCP connection.
+> It does not yet include AI provider integration, image understanding,
+> prompt-based GUI generation or code generation.
 > Those capabilities are design goals, not features of this build.
 
 ## Intended capabilities
@@ -47,8 +48,10 @@ reviewable, understandable and testable by the developer.
 
 ### Connect optional AI providers
 
-AI integration and Model Context Protocol (MCP) interoperability are
-planned. Provider configuration, costs and model availability can vary.
+The local Model Context Protocol (MCP) companion can expose bounded GUI
+hierarchy and selection metadata to a compatible MCP client. Direct AI
+provider integration is not yet available. Provider configuration, costs
+and model availability can vary.
 Viora itself will not guarantee free inference, and it will not silently
 send place content to a remote service. Provider credentials and permissions
 will require careful handling.
@@ -65,7 +68,8 @@ the corresponding instance in Explorer without changing the place.
 The editor can create supported native GUI classes, apply validated properties,
 and delete a selected GUI after explicit confirmation. Edits are restricted to
 StarterGui in Studio Edit mode and recorded in Studio's Undo / Redo history.
-No network requests are made.
+No network requests are made until a developer explicitly authorizes the
+optional localhost bridge in Viora.
 
 The code is intentionally minimal so future functionality can be added
 without coupling Studio controls, AI communication and game editing.
@@ -77,7 +81,8 @@ without coupling Studio controls, AI communication and game editing.
   Roblox model.
 - [Rokit](https://github.com/rojo-rbx/rokit) (recommended) for installing
   the tool versions declared in `rokit.toml`.
-- Python 3.11 or newer only if you want to run the repository's tests.
+- Python 3.11 or newer for the optional local MCP server and repository tests.
+  The server uses only the Python standard library.
 
 ## Build and installation
 
@@ -144,12 +149,44 @@ The editor only changes a single target at a time. Deletion is blocked
 if a subtree contains scripts or other non-GUI objects. If a valid Studio
 history recording cannot start, no change is attempted.
 
+## Optional local MCP connection
+
+Viora provides a Python stdio MCP server with a private localhost HTTP bridge
+for Roblox Studio. It is disabled until explicitly authorized inside the
+plugin. The only tools are `get_gui_hierarchy` and `get_selection`, which
+return bounded GUI names, classes and nesting from StarterGui. The companion
+cannot generate, edit or delete instances or read scripts or text properties.
+
+1. Generate a fresh authorization token locally:
+
+   ```sh
+   python3 -c "import secrets; print(secrets.token_hex(32))"
+   ```
+
+2. Configure a compatible MCP client to launch `python3` with the absolute
+   path to `bridge/server.py` as its argument, and set its
+   `VIORA_BRIDGE_TOKEN` environment variable to that token. Do not commit
+   the token or put it in a place file. The client owns the server process.
+3. Open Viora in Studio Edit mode, paste the same token into **Local MCP
+   connection**, click **Authorize read-only session**, and review Studio's
+   localhost permission prompt if shown. The input clears after submission.
+4. Discover and invoke the tools from the MCP client. Click Disconnect, hide
+   the panel, or unload the plugin to stop inspection. A lost session expires
+   automatically; reconnect explicitly if needed.
+
+The companion binds only to `127.0.0.1:47681`. The plugin does not accept
+arbitrary addresses. MCP runs over newline-delimited stdio JSON-RPC using the
+2025-11-25, 2025-06-18 or 2024-11-05 protocol revision; the local HTTP endpoints
+are private to the Studio plugin and are not an MCP HTTP transport.
+See [local bridge setup and security details](docs/MCP.md).
+
 ## Project structure
 
 ```text
 Viora-Roblox-Plug-In/
 ├── .github/workflows/validate.yml
 ├── default.project.json
+├── bridge/server.py
 ├── rokit.toml
 ├── src/
 │   ├── init.server.luau
@@ -159,15 +196,18 @@ Viora-Roblox-Plug-In/
 │   │   ├── Logger.luau
 │   │   ├── HierarchyModel.luau
 │   │   ├── PropertyRules.luau
-│   │   └── HistoryTransaction.luau
+│   │   ├── HistoryTransaction.luau
+│   │   └── BridgeProtocol.luau
 │   ├── Studio/
 │   │   ├── DockController.luau
 │   │   ├── HierarchyController.luau
 │   │   ├── EditorController.luau
-│   │   └── GuiMutator.luau
+│   │   ├── GuiMutator.luau
+│   │   └── BridgeController.luau
 │   └── UI/
 │       ├── HierarchyView.luau
 │       ├── EditorView.luau
+│       ├── BridgeView.luau
 │       ├── Panel.luau
 │       └── Theme.luau
 ├── docs/ARCHITECTURE.md
@@ -175,7 +215,8 @@ Viora-Roblox-Plug-In/
 │   ├── test_scaffold.py
 │   ├── test_hierarchy.py
 │   ├── test_editor.py
-│   └── luau/editor.luau
+│   ├── test_bridge.py
+│   └── luau/ (editor.luau, bridge.luau)
 ├── LICENSE
 └── README.md
 ```
@@ -191,11 +232,13 @@ Run the repository checks from its root:
 ```sh
 python3 -m unittest discover -s tests -v
 lune run tests/luau/editor
+lune run tests/luau/bridge
 ```
 
 These tests verify the Rojo mapping, required files, licensing,
 documentation, panel wiring, hierarchy inspection, editing and lifecycle structure.
-Lune executes pure Luau validation tests and mocked history transaction tests. GitHub Actions additionally
+Python also executes localhost HTTP and MCP protocol integration tests.
+Lune executes pure Luau validation, bridge protocol and mocked history transaction tests. GitHub Actions additionally
 builds the Rojo model. These checks do **not** replace testing the
 loaded plugin in Roblox Studio. See the [Studio smoke test](docs/STUDIO_TESTING.md).
 
@@ -207,8 +250,11 @@ into generated game content, and provide review before applying
 potentially destructive edits. AI-generated code should never be
 treated as automatically trusted.
 
-This foundation has no AI backend, no credential storage and no network
-client. You can inspect the complete source before installing it.
+There is no AI backend or persisted credential storage. The optional local
+connection holds its authorization token only in process memory; the token
+is never part of generated game objects. A connected MCP client receives
+project metadata and may forward it to a model provider under its own policies.
+Use only clients and local programs you trust.
 
 ## Contributing
 
