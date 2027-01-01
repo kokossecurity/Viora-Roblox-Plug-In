@@ -12,6 +12,7 @@ export type View = {
     Ask: TextButton,
     AskWithHierarchy: TextButton,
     SetProvider: (any) -> (),
+    SetRoute: (any) -> (),
     SetBusy: (boolean) -> (),
     SetAnswer: (string) -> (),
     Mode: TextButton,
@@ -96,6 +97,7 @@ function BridgeView.mount(parent: GuiObject, order: number): View
     local provider = label(ai, 1, "")
     provider.TextColor3 = Theme.Text
     local consent = label(ai, 2, "")
+    local routed = false
     local prompt = Instance.new("TextBox")
     prompt.Name = "AiPrompt"
     prompt.LayoutOrder = 3
@@ -118,7 +120,7 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         local button = Instance.new("TextButton")
         button.Name = name
         button.LayoutOrder = order
-        button.Size = UDim2.new(1, 0, 0, 36)
+        button.Size = UDim2.new(1, 0, 0, 44)
         button.BackgroundColor3 = Theme.Button
         button.BorderSizePixel = 0
         button.TextColor3 = Theme.Text
@@ -149,8 +151,9 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         Proposal = proposal,
         SetMode = function(proposing)
             mode.Text = if proposing then "Mode: GUI proposal (preview)" else "Mode: Design advice"
-            ask.Text = if proposing then "Preview from prompt only" else "Send prompt only"
-            askWithHierarchy.Text = if proposing then "Preview from prompt + GUI hierarchy" else "Send prompt + GUI hierarchy"
+            local suffix = if routed then " (allow fallback)" else ""
+            ask.Text = (if proposing then "Preview from prompt only" else "Send prompt only") .. suffix
+            askWithHierarchy.Text = (if proposing then "Preview from prompt + GUI hierarchy" else "Send prompt + GUI hierarchy") .. suffix
             prompt.PlaceholderText = if proposing then "Describe a new UI design (no secrets)" else "Ask for UI design advice (no secrets)"
         end,
         SetProvider = function(info)
@@ -158,10 +161,27 @@ function BridgeView.mount(parent: GuiObject, order: number): View
             prompt.Text = ""
             answer.Text = ""
             proposal.SetProposal(nil)
-            if info then
+            routed = info ~= nil and info.kind == "router"
+            ask.Text = if routed then "Send prompt only (allow fallback)" else "Send prompt only"
+            askWithHierarchy.Text = if routed then "Send prompt + GUI hierarchy (allow fallback)" else "Send prompt + GUI hierarchy"
+            if routed then
+                provider.Text = "Router · ready"
+                local names = {}
+                for index, route in info.routes do
+                    table.insert(names, tostring(index) .. ". " .. route.model .. " (local :" .. tostring(route.port) .. ")")
+                end
+                consent.Text = "Ranked local routes:\n" .. table.concat(names, "\n")
+                    .. "\nSend buttons authorize forwarding to these routes in order, including fallback. "
+                    .. "Hierarchy sharing includes GUI names, classes and nesting. Only use trusted local services; they may relay data."
+            elseif info then
                 provider.Text = (if info.kind == "openai" then "OpenAI (cloud)" else "Local model service") .. " · " .. info.model
                 consent.Text = (if info.kind == "openai" then "Sends data to OpenAI; charges may apply. " else "Sends data to the configured local service; it may relay data. ")
                     .. "Click a send button to consent. Hierarchy sharing includes GUI names, classes and nesting. Replies are advice or preview-only proposals."
+            end
+        end,
+        SetRoute = function(route)
+            if routed then
+                provider.Text = if route then "Active route · local :" .. tostring(route.port) .. " · " .. route.model else "Router · waiting"
             end
         end,
         SetBusy = function(busy)

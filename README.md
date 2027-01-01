@@ -192,11 +192,11 @@ See [local bridge setup and security details](docs/MCP.md).
 
 ## Optional AI provider connection
 
-AI is disabled by default. Configure one provider in the companion process
+AI is disabled by default. Configure a provider or the optional local model router in the companion process
 environment before starting it. Set `VIORA_AI_PROVIDER` to `local` for a
 locally installed model service or `openai` for the hosted OpenAI API; set
 `VIORA_AI_MODEL` to the model identifier. Hosted requests require an API
-credential in `VIORA_AI_API_KEY`; it never enters Studio. To use the panel
+credential in `VIORA_AI_API_KEY`; it never enters Studio. Router mode uses an explicitly ordered list of trusted local models, endpoint cooldowns and consent for automatic fallback. Hosted free-tier APIs are not bundled. To use the panel
 without an external MCP client, start the companion with
 `python3 -m bridge.server --studio` from the repository root, with the
 bridge token and provider variables already set.

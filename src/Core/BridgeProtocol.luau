@@ -27,12 +27,44 @@ function Protocol.boundedName(name: string): string
     return if offset then string.sub(name, 1, offset - 1) else "[invalid name]"
 end
 
+local function validModel(value: any): boolean
+    return type(value) == "string" and #value <= 120
+        and string.match(value, "^[a-zA-Z0-9][a-zA-Z0-9._:/%-]*$") ~= nil
+end
+
 function Protocol.validProvider(value: any): boolean
-    if type(value) ~= "table" or (value.kind ~= "local" and value.kind ~= "openai") then
-        return false
+    if type(value) ~= "table" then return false end
+    if value.kind ~= "router" then
+        return (value.kind == "local" or value.kind == "openai") and validModel(value.model)
     end
-    return type(value.model) == "string" and #value.model <= 120
-        and string.match(value.model, "^[a-zA-Z0-9][a-zA-Z0-9._:/%-]*$") ~= nil
+    for key in value do
+        if key ~= "kind" and key ~= "routes" then return false end
+    end
+    if type(value.routes) ~= "table" or #value.routes < 1 or #value.routes > 3 then return false end
+    local seen: {[string]: boolean} = {}
+    local count = 0
+    for index, route in value.routes do
+        if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #value.routes then return false end
+        if type(route) ~= "table" or route.kind ~= "local" or not validModel(route.model)
+            or type(route.port) ~= "number" or route.port % 1 ~= 0
+            or route.port < 1 or route.port > 65535 or route.port == 47681 then return false end
+        for key in route do
+            if key ~= "kind" and key ~= "model" and key ~= "port" then return false end
+        end
+        local id = tostring(route.port) .. ":" .. route.model
+        if seen[id] then return false end
+        seen[id] = true
+        count += 1
+    end
+    return count == #value.routes
+end
+
+-- Extract only an advertised active route; response validators still check
+-- the original strict advice/proposal payload after removing this metadata.
+function Protocol.routeIndex(info: any, index: any): boolean
+    return Protocol.validProvider(info) and info.kind == "router"
+        and type(index) == "number" and index % 1 == 0
+        and index >= 1 and index <= #info.routes
 end
 
 function Protocol.validPrompt(value: any): boolean

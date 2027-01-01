@@ -62,6 +62,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local secret: string? = nil
     local session: string? = nil
     local providerReady = false
+    local providerInfo: any = nil
     local asking = false
     local proposalMode = false
 
@@ -76,6 +77,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         generation += 1
         active = false
         providerReady = false
+        providerInfo = nil
         asking = false
         proposalMode = false
         local token, id = secret, session
@@ -128,7 +130,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             if not alive(ticket) then stop("Disconnected.", true); return end
             local info = data.provider
             providerReady = Protocol.validProvider(info)
-            view.SetProvider(if providerReady then info else nil)
+            providerInfo = if providerReady then info else nil
+            view.SetProvider(providerInfo)
             view.SetStatus(if providerReady then "Connected · AI available (read-only)" else "Connected · read-only (no AI provider)", true)
             while alive(ticket) do
                 local polled, response = request("/poll", token, { session = id })
@@ -175,6 +178,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         end
         local proposing = proposalMode
         local payload: any = { session = id, prompt = prompt, consent = true, mode = if proposing then "proposal" else "advice" }
+        local routing = providerInfo ~= nil and providerInfo.kind == "router"
+        if routing then payload.routeConsent = true end
         if shareHierarchy then
             local ok, metadata = pcall(snapshot, "get_gui_hierarchy")
             if not ok then
@@ -187,6 +192,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         view.Prompt.Text = ""
         view.SetBusy(true)
         view.Proposal.SetProposal(nil)
+        view.SetRoute(nil)
         view.SetAnswer("Waiting for provider…")
         task.spawn(function()
             local sent, response = request("/ai/start", token, payload)
@@ -198,10 +204,21 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
                 view.SetAnswer("Request rejected or provider busy. Check the companion.")
                 return
             end
-            local deadline = os.clock() + 90
+            local deadline = os.clock() + (if routing then 210 else 90)
             while alive(ticket) and os.clock() < deadline do
                 local ok, result = request("/ai/status", token, { session = id, id = requestId })
                 if not alive(ticket) then return end
+                if ok and result.route ~= nil then
+                    if not routing or not Protocol.routeIndex(providerInfo, result.route) then
+                        stop("Invalid active route; reconnect if needed.", false)
+                        return
+                    end
+                    view.SetRoute(providerInfo.routes[result.route])
+                    result.route = nil
+                elseif ok and routing and result.status == "done" then
+                    stop("Missing active route; reconnect if needed.", false)
+                    return
+                end
                 local valid = ok and (if proposing and result.status == "done"
                     then Proposal.validResponse(result) else Protocol.validAnswer(result))
                 if not valid then

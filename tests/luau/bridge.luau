@@ -31,3 +31,19 @@ assert(not Protocol.validAnswer({status = "done", text = string.rep("x", 8001)})
 assert(not Protocol.validAnswer({status = "pending", text = "unexpected"}))
 assert(not Protocol.validAnswer({status = "execute", text = "no"}))
 print("15 provider protocol assertions passed")
+
+local router = {kind = "router", routes = {
+    {kind = "local", model = "qwen:8b", port = 11434},
+    {kind = "local", model = "other", port = 11435},
+}}
+assert(Protocol.validProvider(router))
+assert(Protocol.routeIndex(router, 1))
+assert(Protocol.routeIndex(router, 2))
+assert(not Protocol.routeIndex(router, 3))
+assert(not Protocol.routeIndex(router, 1.5))
+assert(not Protocol.routeIndex({kind = "local", model = "x"}, 1))
+assert(not Protocol.validProvider({kind = "router", routes = {}}))
+assert(not Protocol.validProvider({kind = "router", routes = {{kind = "openai", model = "x", port = 123}}}))
+assert(not Protocol.validProvider({kind = "router", routes = {router.routes[1], router.routes[1]}}))
+assert(not Protocol.validProvider({kind = "router", routes = {{kind = "local", model = "x", port = 47681}}}))
+print("10 router protocol assertions passed")

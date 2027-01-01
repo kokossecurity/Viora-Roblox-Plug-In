@@ -6,6 +6,8 @@ import http.client
 import json
 import re
 import ssl
+import time
+from email.utils import parsedate_to_datetime
 from typing import Mapping
 
 if __package__:
@@ -29,6 +31,29 @@ class ProviderError(Exception):
     """Safe, user-facing errors which never include provider bodies or credentials."""
 
 
+class RouterExhausted(ProviderError):
+    """All eligible routes are cooling down or temporarily unavailable."""
+
+
+class TemporaryProviderError(ProviderError):
+    """Only explicit transient responses or refused connections permit fallback."""
+
+    def __init__(self, delay: float):
+        super().__init__("Provider temporarily unavailable.")
+        self.delay = delay
+
+
+def retry_delay(value: str | None, default: int) -> float:
+    if isinstance(value, str):
+        try:
+            if re.fullmatch(r"[0-9]{1,15}", value):
+                return max(default, int(value))
+            return max(default, parsedate_to_datetime(value).timestamp() - time.time())
+        except (ValueError, TypeError, OverflowError, AttributeError):
+            pass
+    return default
+
+
 @dataclass(frozen=True)
 class Provider:
     kind: str
@@ -50,10 +75,12 @@ class Provider:
             raise ValueError("Set VIORA_AI_API_KEY for the OpenAI provider.")
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str]) -> Provider | None:
+    def from_env(cls, env: Mapping[str, str]) -> Provider | ProviderRouter | None:
         kind = env.get("VIORA_AI_PROVIDER", "disabled")
         if kind == "disabled":
             return None
+        if kind == "router":
+            return ProviderRouter.from_config(env.get("VIORA_AI_ROUTES", ""))
         model = env.get("VIORA_AI_MODEL", "")
         if kind == "local":
             raw_port = env.get("VIORA_AI_LOCAL_PORT", "11434")
@@ -110,6 +137,8 @@ class Provider:
         try:
             connection.request("POST", "/v1/chat/completions", json.dumps(payload).encode("utf-8"), headers)
             reply = connection.getresponse()
+            if reply.status in {429, 502, 503, 504}:
+                raise TemporaryProviderError(retry_delay(reply.getheader("Retry-After"), 60 if reply.status == 429 else 15))
             if reply.status != 200:
                 raise ProviderError(f"Provider returned HTTP {reply.status}. Check model and configuration.")
             if reply.getheader("Content-Type", "").split(";")[0].strip().lower() != "application/json":
@@ -135,9 +164,58 @@ class Provider:
             if self.api_key:
                 answer = answer.replace(self.api_key, "[redacted]")
             return answer.encode("utf-8", errors="replace").decode("utf-8")[:MAX_ANSWER]
+        except ConnectionRefusedError:
+            raise TemporaryProviderError(15) from None
         except ProviderError:
             raise
         except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError):
             raise ProviderError("Provider request failed or returned invalid data.") from None
         finally:
             connection.close()
+
+
+class ProviderRouter:
+    """Ordered, zero-provider-fee local routes; no automatic paid/cloud routing."""
+
+    MAX_ROUTES = 3
+
+    def __init__(self, routes: tuple[Provider, ...]):
+        if not 1 <= len(routes) <= self.MAX_ROUTES or any(p.kind != "local" for p in routes):
+            raise ValueError("Configure one to three local router models.")
+        if len({(p.port, p.model) for p in routes}) != len(routes):
+            raise ValueError("Duplicate AI route.")
+        self.routes = tuple(routes)
+        # Shared service cooldown prevents model rotation on the same endpoint.
+        self._cooldowns: dict[int, float] = {}
+
+    @classmethod
+    def from_config(cls, raw: str):
+        try:
+            if len(raw) > 4096:
+                raise ValueError()
+            entries = json.loads(raw)
+            if not isinstance(entries, list) or not 1 <= len(entries) <= cls.MAX_ROUTES:
+                raise ValueError()
+            if any(not isinstance(x, dict) or set(x) != {"kind", "model", "port"} or x["kind"] != "local" for x in entries):
+                raise ValueError()
+            return cls(tuple(Provider(x["kind"], x["model"], x["port"]) for x in entries))
+        except (ValueError, TypeError, RecursionError):
+            raise ValueError("Invalid VIORA_AI_ROUTES; use ordered local models and ports.") from None
+
+    def public_info(self):
+        return {"kind": "router", "routes": [
+            {"kind": p.kind, "model": p.model, "port": p.port} for p in self.routes
+        ]}
+
+    def run(self, prompt, snapshot, mode, authorize):
+        # BridgeState serializes requests, including across reconnects.
+        for index, provider in enumerate(self.routes, 1):
+            if time.monotonic() < self._cooldowns.get(provider.port, 0):
+                continue
+            if not authorize(index):
+                raise ProviderError("Router consent expired.")
+            try:
+                return (provider.propose if mode == "proposal" else provider.ask)(prompt, snapshot)
+            except TemporaryProviderError as exc:
+                self._cooldowns[provider.port] = time.monotonic() + exc.delay
+        raise RouterExhausted("All authorized routes are temporarily unavailable.")

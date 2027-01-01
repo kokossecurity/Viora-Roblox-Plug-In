@@ -13,7 +13,8 @@ companion after changing configuration.
 | Variable | Meaning |
 | --- | --- |
 | VIORA_BRIDGE_TOKEN | Required fresh 64-character lowercase hex bridge token |
-| VIORA_AI_PROVIDER | disabled (default), local, or openai |
+| VIORA_AI_PROVIDER | disabled (default), local, openai, or router |
+| VIORA_AI_ROUTES | Ordered local model list in router mode (JSON) |
 | VIORA_AI_MODEL | Model identifier recognized by the selected provider |
 | VIORA_AI_LOCAL_PORT | Local service port; defaults to 11434 |
 | VIORA_AI_API_KEY | Hosted OpenAI credential; ignored in local mode |
@@ -81,13 +82,12 @@ variables; do not start a second companion.
 
 ## Safety and limitations
 
-Only one provider job can be outstanding, with no automatic retries or
-fallback providers. Advice requests ask for at most 1,024 output tokens; proposal requests ask
+Only one provider job can be outstanding, with no automatic retries in single-provider mode. Router mode permits bounded fallback as described below. Advice requests ask for at most 1,024 output tokens; proposal requests ask
 for at most 4,096 using the appropriate provider field. Advice text is capped
 at 8,000 Unicode code points; proposal JSON is limited to 32 KiB and is never
 truncated or repaired. The received response body is capped at 256 KiB. Provider requests
 have a 60-second socket timeout and the panel stops waiting after about
-90 seconds. Tool responses, invalid proposal JSON and incomplete proposals are rejected. No provider tool calls,
+90 seconds (210 seconds in router mode). Tool responses, invalid proposal JSON and incomplete proposals are rejected. No provider tool calls,
 code execution, file access or automatic GUI mutations are available.
 
 The companion polls job status independently of MCP inspections, so a slow
@@ -105,3 +105,45 @@ Studio integration should be verified before relying on them.
 Provider protocol references:
 - [Ollama OpenAI-compatible Chat Completions](https://docs.ollama.com/api/openai-chat-completions)
 - [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+
+## Optional free local router
+
+The companion can try up to three trusted, locally running OpenAI-compatible
+model services in a configured preference order. Provider fees are not incurred
+by offline inference; hardware, electricity and model license requirements still
+apply. Hosted free-tier APIs are not bundled or automatically selected. No
+vendor accounts, API credentials or paid routes are used by router mode.
+
+Set `VIORA_AI_PROVIDER=router` and set `VIORA_AI_ROUTES` to an ordered JSON array,
+for example:
+
+```json
+[
+  {"kind":"local","model":"your-preferred-model","port":11434},
+  {"kind":"local","model":"your-backup-model","port":11435}
+]
+```
+
+Replace the model names and ports with installed local services. List your best
+Roblox GUI model first, based on testing its structured proposals, then your
+alternatives. This is a configurable ranking rather than an invented benchmark.
+The router uses only loopback endpoints; configure only services that perform
+inference locally and do not forward prompts elsewhere.
+
+Studio lists the entire ranked configuration before sending. Clicking a send
+or preview button labeled **allow fallback** authorizes that one prompt (and
+only optionally the GUI hierarchy) to be sent to the listed routes. The panel
+reports the active route during processing and on completion. Disconnecting
+prevents further fallback attempts, but cannot undo an already transmitted
+request.
+
+Only HTTP 429, 502, 503, 504 and refused connections permit automatic fallback.
+An endpoint enters cooldown for at least 60 seconds after a rate limit or 15
+seconds after a temporary outage; valid longer Retry-After headers take
+precedence. Cooldowns are shared across models on the same endpoint and last
+for the lifetime of the companion process. No retries on authentication,
+billing, invalid responses, invalid proposals, ambiguous network errors or
+redirects. All routes can be temporarily unavailable; wait before resubmitting.
+The router does not claim unlimited quotas or verify the local service's own
+internal behavior. Advice and proposal responses retain their existing validation
+and never apply edits automatically.

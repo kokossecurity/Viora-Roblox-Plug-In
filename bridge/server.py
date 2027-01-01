@@ -14,10 +14,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
 if __package__:
-    from .providers import MAX_PROMPT, Provider
+    from .providers import MAX_PROMPT, Provider, ProviderRouter, RouterExhausted
     from .proposals import ProposalError, validate_proposal
 else:
-    from providers import MAX_PROMPT, Provider
+    from providers import MAX_PROMPT, Provider, ProviderRouter, RouterExhausted
     from proposals import ProposalError, validate_proposal
 
 HOST = "127.0.0.1"
@@ -78,7 +78,7 @@ class BridgeError(Exception):
 class BridgeState:
     """One explicit, expiring Studio session and one bounded read request at a time."""
 
-    def __init__(self, token: str, *, ttl=SESSION_TTL, timeout=CALL_TIMEOUT, provider: Provider | None = None):
+    def __init__(self, token: str, *, ttl=SESSION_TTL, timeout=CALL_TIMEOUT, provider: Provider | ProviderRouter | None = None):
         if not valid_token(token):
             raise ValueError("VIORA_BRIDGE_TOKEN must be 64 lowercase hexadecimal characters")
         self.token = token.encode("ascii")
@@ -145,13 +145,15 @@ class BridgeState:
             self.ai_job = None
             self.condition.notify_all()
 
-    def start_ai(self, session: str, prompt: str, snapshot: dict | None, mode: str = "advice"):
+    def start_ai(self, session: str, prompt: str, snapshot: dict | None, mode: str = "advice", route_consent: bool = False):
         with self.condition:
             self.check_session(session)
             if mode not in ("advice", "proposal"):
                 raise BridgeError("Invalid AI mode.")
             if self.provider is None:
                 raise BridgeError("AI provider is disabled.")
+            if isinstance(self.provider, ProviderRouter) and route_consent is not True:
+                raise BridgeError("Explicit router consent required.")
             if self.ai_busy or self.ai_job is not None:
                 raise BridgeError("Another AI request is in progress.")
             job = {"id": secrets.token_hex(16), "status": "pending"}
@@ -169,13 +171,29 @@ class BridgeState:
                     return
             # The network call runs outside the bridge lock. Disconnect
             # invalidates the response, not an already transmitted request.
+            def authorize(index):
+                with self.condition:
+                    self.expire()
+                    if self.session != session or self.ai_job is not job:
+                        return False
+                    job["route"] = index
+                    return True
+
+            if isinstance(self.provider, ProviderRouter):
+                value = self.provider.run(prompt, snapshot, mode, authorize)
+            elif mode == "proposal":
+                value = self.provider.propose(prompt, snapshot)
+            else:
+                value = self.provider.ask(prompt, snapshot)
             if mode == "proposal":
-                proposal = self.provider.propose(prompt, snapshot)
+                proposal = value
                 if not validate_proposal(proposal):
                     raise ProposalError("Invalid proposal.")
                 result = {"status": "done", "proposal": proposal}
             else:
-                result = {"status": "done", "text": self.provider.ask(prompt, snapshot)}
+                result = {"status": "done", "text": value}
+        except RouterExhausted:
+            result = {"status": "error", "text": "All authorized routes are temporarily unavailable. Wait before trying again."}
         except ProposalError:
             result = {"status": "error", "text": "The model did not return a valid GUI proposal. Nothing changed."}
         except Exception:
@@ -289,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid job identifier")
                 state.submit(body["session"], body["id"], body["result"])
                 return self.write_json(200, {"ok": True})
-            if self.path == "/ai/start" and ({"session", "prompt", "consent"} <= set(body) <= {"session", "prompt", "snapshot", "consent", "mode"}):
+            if self.path == "/ai/start" and ({"session", "prompt", "consent"} <= set(body) <= {"session", "prompt", "snapshot", "consent", "mode", "routeConsent"}):
                 prompt, snapshot = body["prompt"], body.get("snapshot")
                 mode = body.get("mode", "advice")
                 if mode not in ("advice", "proposal"):
@@ -298,7 +316,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid AI request or missing consent")
                 if snapshot is not None and not valid_snapshot(snapshot):
                     raise ValueError("Invalid GUI metadata")
-                return self.write_json(200, {"id": state.start_ai(body["session"], prompt, snapshot, mode)})
+                route_consent = body.get("routeConsent", False)
+                if type(route_consent) is not bool:
+                    raise ValueError("Invalid router consent")
+                return self.write_json(200, {"id": state.start_ai(body["session"], prompt, snapshot, mode, route_consent)})
             if self.path == "/ai/status" and set(body) == {"session", "id"}:
                 if not isinstance(body["id"], str) or not re.fullmatch(r"[a-f0-9]{32}", body["id"]):
                     raise ValueError("Invalid AI request identifier")

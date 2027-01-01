@@ -9,7 +9,7 @@ again. Neither model instructions nor the JSON are executable.
 
 Authorize the optional AI connection, select **Mode: GUI proposal
 (preview)**, and describe a design. The two preview buttons authorize a
-single provider request, either prompt-only or prompt plus the bounded
+consented request (including configured fallback routes in router mode), either prompt-only or prompt plus the bounded
 StarterGui hierarchy. Existing instance references, arbitrary paths, code,
 assets, remote resources, event handlers and mutation operations are not
 supported.
