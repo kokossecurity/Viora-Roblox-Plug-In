@@ -51,7 +51,9 @@ relative to that root, so no modules need to live inside a game service.
   There is no remote proposal apply endpoint or generated code execution.
   The local explicit approval action consumes a frozen reviewed proposal;
   ProposalApplicator and ProposalGeneration build a create-only ScreenGui
-  and publish it in one history recording.
+  and publish it in one history recording. ProposalStyle maps validated v2
+  component data to fixed native classes using a shared adapter for preview
+  and generation; both validators enforce layout bounds and style allowlists.
 
 ## Expected future boundaries
 

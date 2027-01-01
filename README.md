@@ -227,9 +227,14 @@ The companion validates the model's JSON against a versioned allowlist.
 Studio independently validates it again before rendering. Supported
 proposals contain a single root Frame and up to 19 nested Frame, TextLabel
 or TextButton elements. Position and size are normalized to the parent;
-colors, transparency and text properties are bounded. The preview uses a
-16:9 canvas with inert buttons and approximate text scaling. The review
-lists names, classes, parent indices, relative bounds and styled properties.
+colors, transparency and text properties are bounded. Version 2 additionally
+supports rounded corners, border strokes, two-color gradients, proportional
+padding and responsive horizontal or vertical stacks. Older version 1
+proposals remain supported. Managed stacks validate child sizes, spacing and
+padding against their parent before rendering. The preview switches between
+desktop (16:9) and portrait (9:16) aspect ratios with inert buttons and
+approximate text scaling. The review lists names, classes, parent indices,
+relative bounds and styling properties.
 Invalid or truncated proposals are rejected rather than repaired or executed.
 
 Click **Discard proposal** to remove the temporary preview. Starting a new

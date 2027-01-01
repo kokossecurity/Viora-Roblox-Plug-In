@@ -22,8 +22,79 @@ local function color(value: any): boolean
     return type(value) == "string" and string.match(value, "^#%x%x%x%x%x%x$") ~= nil
 end
 
+local function exact(value: any, keys: {string}): boolean
+    if type(value) ~= "table" then return false end
+    for _, key in keys do
+        if value[key] == nil then return false end
+    end
+    for key in value do
+        if not table.find(keys, key) then return false end
+    end
+    return true
+end
+
+local function validStyle(style: any, class: string): boolean
+    if type(style) ~= "table" or next(style) == nil then return false end
+    for key, v in style do
+        if key == "corner" then
+            if not integer(v, 0, 500) then return false end
+        elseif key == "stroke" then
+            if not exact(v, {"color", "thickness", "transparency"}) or not color(v.color)
+                or not integer(v.thickness, 1, 8) or not integer(v.transparency, 0, 100) then return false end
+        elseif key == "gradient" then
+            if not exact(v, {"start", "end", "rotation"}) or not color(v.start)
+                or not color(v["end"]) or not integer(v.rotation, -180, 180) then return false end
+        elseif key == "padding" then
+            if not exact(v, {"left", "right", "top", "bottom"}) then return false end
+            for _, n in v do if not integer(n, 0, 200) then return false end end
+        elseif key == "layout" then
+            if class ~= "Frame" or not exact(v, {"direction", "gap", "align"})
+                or (v.direction ~= "vertical" and v.direction ~= "horizontal")
+                or (v.align ~= "start" and v.align ~= "center" and v.align ~= "end")
+                or not integer(v.gap, 0, 100) then return false end
+        else
+            return false
+        end
+    end
+    return true
+end
+
+local function fitsLayouts(nodes: any): boolean
+    for index, node in nodes do
+        local style = node.style or {}
+        local pad = style.padding or {}
+        local horizontal = (pad.left or 0) + (pad.right or 0)
+        local vertical = (pad.top or 0) + (pad.bottom or 0)
+        local layout = style.layout
+        local count, total = 0, 0
+        for childIndex = index + 1, #nodes do
+            local child = nodes[childIndex]
+            if child.parent == index then
+                if layout then
+                    if child.x ~= 0 or child.y ~= 0 then return false end
+                    count += 1
+                    if layout.direction == "vertical" then
+                        total += child.h
+                        if child.w + horizontal > 1000 then return false end
+                    else
+                        total += child.w
+                        if child.h + vertical > 1000 then return false end
+                    end
+                elseif child.x + child.w + horizontal > 1000 or child.y + child.h + vertical > 1000 then
+                    return false
+                end
+            end
+        end
+        if layout then
+            local inset = if layout.direction == "vertical" then vertical else horizontal
+            if total + math.max(0, count - 1) * layout.gap + inset > 1000 then return false end
+        end
+    end
+    return true
+end
+
 function Proposal.validate(value: any): boolean
-    if type(value) ~= "table" or value.version ~= 1
+    if type(value) ~= "table" or not integer(value.version, 1, 2)
         or not boundedText(value.summary, 240, true) or type(value.nodes) ~= "table" then
         return false
     end
@@ -48,8 +119,9 @@ function Proposal.validate(value: any): boolean
         if class ~= "Frame" and class ~= "TextLabel" and class ~= "TextButton" then return false end
         local isText = class ~= "Frame"
         for key in node do
-            if type(key) ~= "string" or (not baseKeys[key] and not (isText and textKeys[key])) then return false end
+            if type(key) ~= "string" or (not baseKeys[key] and not (isText and textKeys[key]) and not (value.version == 2 and key == "style")) then return false end
         end
+        if node.style ~= nil and not validStyle(node.style, class) then return false end
         local name = node.name
         if type(name) ~= "string" or #name > 48 or not string.match(name, "^[a-zA-Z0-9 _%-]+$")
             or not string.find(name, "[^ ]") then
@@ -72,7 +144,7 @@ function Proposal.validate(value: any): boolean
         if isText and (not boundedText(node.text, 200, false) or not color(node.textColor)
             or not integer(node.textSize, 10, 36)) then return false end
     end
-    return true
+    return fitsLayouts(nodes)
 end
 
 function Proposal.validResponse(value: any): boolean

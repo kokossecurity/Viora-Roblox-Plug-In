@@ -1,5 +1,7 @@
 --!strict
 local Validator = require(script.Parent.Parent.Core.ProposalValidator)
+local Style = require(script.Parent.Parent.Core.ProposalStyle)
+local StyleAdapter = require(script.Parent.ProposalStyleAdapter)
 local Theme = require(script.Parent.Theme)
 local ProposalView = {}
 
@@ -61,11 +63,29 @@ function ProposalView.mount(parent: GuiObject, order: number): View
     aspect.AspectRatio = 16 / 9
     aspect.DominantAxis = Enum.DominantAxis.Width
     aspect.Parent = canvas
-    label(section, 4, "Review layout and properties below. Buttons are inert; no changes have been applied.")
-    local details = label(section, 5, "")
+    local device = Instance.new("TextButton")
+    device.Name = "PreviewAspect"
+    device.LayoutOrder = 4
+    device.Size = UDim2.new(1, 0, 0, 30)
+    device.BackgroundColor3 = Theme.Button
+    device.BorderSizePixel = 0
+    device.TextColor3 = Theme.Text
+    device.Font = Enum.Font.GothamMedium
+    device.TextSize = 12
+    device.Text = "Preview: desktop (16:9)"
+    device.Parent = section
+    local portrait = false
+    device.Activated:Connect(function()
+        portrait = not portrait
+        aspect.AspectRatio = if portrait then 9 / 16 else 16 / 9
+        canvas.Size = UDim2.new(if portrait then 0.6 else 1, 0, 0, 180)
+        device.Text = if portrait then "Preview: portrait (9:16)" else "Preview: desktop (16:9)"
+    end)
+    label(section, 5, "Review layout and properties below. Buttons are inert; no changes have been applied.")
+    local details = label(section, 6, "")
     local discard = Instance.new("TextButton")
     discard.Name = "DiscardProposal"
-    discard.LayoutOrder = 6
+    discard.LayoutOrder = 7
     discard.Size = UDim2.new(1, 0, 0, 34)
     discard.BackgroundColor3 = Theme.Button
     discard.BorderSizePixel = 0
@@ -76,7 +96,7 @@ function ProposalView.mount(parent: GuiObject, order: number): View
     discard.Parent = section
     local apply = Instance.new("TextButton")
     apply.Name = "ApplyProposal"
-    apply.LayoutOrder = 7
+    apply.LayoutOrder = 8
     apply.Size = UDim2.new(1, 0, 0, 44)
     apply.BackgroundColor3 = Theme.Button
     apply.BorderSizePixel = 0
@@ -86,12 +106,20 @@ function ProposalView.mount(parent: GuiObject, order: number): View
     apply.Font = Enum.Font.GothamMedium
     apply.Text = "Approve and create new ScreenGui"
     apply.Parent = section
-    label(section, 8, "Creates a separate GUI in StarterGui. Existing GUIs are not replaced. Undo / Redo in Studio.")
+    label(section, 9, "Creates a separate GUI in StarterGui. Existing GUIs are not replaced. Undo / Redo in Studio.")
 
-    local previewRoot: GuiObject? = nil
+    local previewObjects: {Instance} = {}
+    local function previewNew(class: string): any
+        local item = Instance.new(class)
+        table.insert(previewObjects, item)
+        return item
+    end
     local function clear()
-        -- Destroy only the temporary preview root, never authored instances.
-        if previewRoot then previewRoot:Destroy(); previewRoot = nil end
+        -- Destroy only instances allocated by this preview, including on partial failure.
+        for index = #previewObjects, 1, -1 do
+            pcall(function() previewObjects[index]:Destroy() end)
+        end
+        table.clear(previewObjects)
         summary.Text = ""
         details.Text = ""
         section.Visible = false
@@ -109,22 +137,21 @@ function ProposalView.mount(parent: GuiObject, order: number): View
                 -- Never instantiate a model-provided class name or any executable object.
                 local item: GuiObject
                 if node.class == "Frame" then
-                    item = Instance.new("Frame")
+                    item = previewNew("Frame")
                 else
-                    local text = Instance.new("TextLabel")
+                    local text = previewNew("TextLabel")
                     text.RichText = false
                     text.Text = node.text
                     text.TextColor3 = rgb(node.textColor)
                     text.Font = Enum.Font.Gotham
                     text.TextWrapped = true
                     text.TextScaled = true
-                    local constraint = Instance.new("UITextSizeConstraint")
+                    local constraint = previewNew("UITextSizeConstraint")
                     constraint.MinTextSize = 1
                     constraint.MaxTextSize = node.textSize
                     constraint.Parent = text
                     item = text
                 end
-                if index == 1 then previewRoot = item end
                 item.Name = "PreviewNode"
                 item.Active = false
                 item.Selectable = false
@@ -135,6 +162,8 @@ function ProposalView.mount(parent: GuiObject, order: number): View
                 item.Size = UDim2.fromScale(node.w / 1000, node.h / 1000)
                 item.ClipsDescendants = true
                 item.ZIndex = index + 1
+                item.LayoutOrder = index
+                Style.apply(node, item, previewNew, StyleAdapter)
                 item.Parent = if index == 1 then canvas else objects[node.parent]
                 objects[index] = item
                 local description = string.format("%d. %s · %s (parent %d)\nPosition %d,%d · size %d,%d / 1000\nBackground %s · transparency %d%%",
@@ -142,7 +171,7 @@ function ProposalView.mount(parent: GuiObject, order: number): View
                 if node.class ~= "Frame" then
                     description ..= string.format("\nText: %s · %s · size %d", node.text, node.textColor, node.textSize)
                 end
-                table.insert(descriptions, description)
+                table.insert(descriptions, description .. Style.describe(node))
             end
             summary.Text = string.format("%s\n%d proposed elements", value.summary, #value.nodes)
             details.Text = table.concat(descriptions, "\n\n")

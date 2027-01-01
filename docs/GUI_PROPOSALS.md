@@ -14,7 +14,8 @@ StarterGui hierarchy. Existing instance references, arbitrary paths, code,
 assets, remote resources, event handlers and mutation operations are not
 supported.
 
-A successful response renders a temporary 16:9 mockup inside Viora and
+A successful response renders a temporary mockup inside Viora with a desktop
+(16:9) or portrait (9:16) preview toggle and
 shows a property review. Text wraps and scales approximately to fit the
 preview. Drawing order follows the node list and nested parent
 relationships; buttons are inert labels. A preview is not a pixel-exact
@@ -59,7 +60,7 @@ Example (a panel and a decorative button):
 }
 ```
 
-- Only the exact top-level fields shown are accepted. Version must be 1.
+- Only the exact top-level fields shown are accepted. Version 1 accepts only the base fields described here; version 2 extends them below.
 - Summary is nonblank and limited to 240 UTF-8 bytes.
 - Nodes are a dense ordered array of 1–20 elements. The root must be a
   Frame with parent 0 and full-canvas bounds. Every other node must reference
@@ -80,6 +81,48 @@ Example (a panel and a decorative button):
   reported as incomplete. There is no schema repair or automatic retry.
   Providers may fail to follow the schema; choose a different compatible
   model or simplify the prompt if this occurs.
+
+## Version 2 responsive design and styling
+
+Version 2 retains the version 1 node and geometry contract. Each node may
+add a nonempty `style` object containing only the following optional fields.
+
+| Field | Exact format | Native component |
+| --- | --- | --- |
+| corner | Integer 0–500, thousandths of the shorter side | UICorner |
+| stroke | `{color, thickness, transparency}`: hex RGB, 1–8 pixels, 0–100 percent | UIStroke (border) |
+| gradient | `{start, end, rotation}`: two hex RGB colors, integer angle -180–180° | UIGradient |
+| padding | `{left, right, top, bottom}`: integers 0–200, thousandths of the parent dimension | UIPadding |
+| layout | `{direction, gap, align}`: vertical/horizontal, integer 0–100 (thousandths), start/center/end | UIListLayout |
+
+Only Frames may own a layout. Layout-managed direct children use x=y=0;
+their order is the proposal's node order. The main-axis sum of sizes, gaps
+and padding, and each cross-axis size plus padding, must fit in 1000 units.
+For manually positioned children, the bounds plus padding must fit too.
+Alignment is on the cross axis; alignment on the main axis starts at the
+beginning. These are proportional layouts, not breakpoint-based layouts.
+
+For example, the following style can be attached to a version 2 Frame:
+
+```json
+{
+  "corner": 80,
+  "stroke": {"color": "#AABBFF", "thickness": 2, "transparency": 25},
+  "gradient": {"start": "#6B4AE3", "end": "#212038", "rotation": 45},
+  "padding": {"left": 50, "right": 50, "top": 50, "bottom": 50},
+  "layout": {"direction": "vertical", "gap": 25, "align": "center"}
+}
+```
+
+Gradients tint the object's base color; use a white background for
+the specified gradient colors without base-color tint. Pixel strokes and
+text scaling can differ in the preview versus the actual viewport. Native
+UI components are created with the same shared mapping in preview and
+approved generation. All nested style data is copied and frozen before
+review, and all components are included in the same history recording and
+failure cleanup as their GUI objects. Legacy proposals remain valid;
+unknown versions, unsupported component fields and overflowing stacks are
+rejected rather than silently repaired.
 
 Both language validators run against the same contract fixtures in CI.
 The provider-to-companion exchange is tested with a simulated HTTP service.

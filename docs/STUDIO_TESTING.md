@@ -94,3 +94,17 @@ CI validates source wiring, pure Luau behavior and packaging; these interactive 
    returns as one action, with existing GUIs unchanged. Double-click approval
    and verify only one GUI is created. Repeat after hiding the panel or
    starting playtest; stale approvals must not create anything.
+
+## Advanced responsive GUI generation
+
+1. Request a version 2 design with horizontal/vertical stacks, corners,
+   border strokes, gradients and padding. Compare each property in the review
+   and switch between desktop and portrait preview.
+2. Reject invalid style ranges, unknown keys, nonzero managed-child position,
+   or a layout whose children plus gaps exceed the available bounds.
+3. Approve a valid proposal; inspect the native UIListLayout, UICorner,
+   UIStroke, UIGradient and UIPadding instances and layout order in Explorer.
+   Resize Studio's device emulator across aspect ratios and inspect layout.
+4. Undo and redo once; verify the entire new ScreenGui including styling
+   components disappears and returns, without touching existing GUIs.
+5. Request a version 1 proposal and verify it still previews and creates.

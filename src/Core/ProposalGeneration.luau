@@ -2,13 +2,16 @@
 -- Dependency-injected, create-only generation. No network or Studio globals.
 local Generation = {}
 
+local function immutableCopy(value: any): any
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for key, field in value do copy[key] = immutableCopy(field) end
+    return table.freeze(copy)
+end
+
 function Generation.review(value: any, validate: (any) -> boolean): any
     if not validate(value) then return nil end
-    local nodes = {}
-    for _, node in value.nodes do
-        table.insert(nodes, table.freeze(table.clone(node)))
-    end
-    return table.freeze({version = value.version, summary = value.summary, nodes = table.freeze(nodes)})
+    return immutableCopy(value)
 end
 
 function Generation.apply(value: any, approved: boolean, deps: any): (boolean, any)
@@ -67,6 +70,7 @@ function Generation.apply(value: any, approved: boolean, deps: any): (boolean, a
             item.Size = deps.scale(node.w / 1000, node.h / 1000)
             item.ClipsDescendants = true
             item.ZIndex = index + 1
+            item.LayoutOrder = index
             if node.class ~= "Frame" then
                 item.RichText = false
                 item.Text = node.text
@@ -80,6 +84,7 @@ function Generation.apply(value: any, approved: boolean, deps: any): (boolean, a
                 constraint.MaxTextSize = node.textSize
                 constraint.Parent = item
             end
+            if node.style then deps.decorate(node, item, new) end
             item.Parent = if index == 1 then screen else objects[node.parent]
             objects[index] = item
         end

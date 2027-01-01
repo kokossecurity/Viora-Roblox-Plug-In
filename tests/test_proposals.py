@@ -29,6 +29,32 @@ class ProposalValidationTests(unittest.TestCase):
                     with self.assertRaises(ProposalError):
                         parse_proposal(json.dumps(case["proposal"]))
 
+    def test_v2_provider_round_trip_and_nested_credential_redaction(self):
+        styled = next(case["proposal"] for case in CASES if case["name"] == "v2 styled vertical layout")
+        with test_providers.FakeModel() as model:
+            model.server.response = provider_reply(json.dumps(styled))
+            self.assertEqual(model.provider.propose("responsive menu", None), styled)
+            self.assertIn("version:2", model.server.requests[0][2]["messages"][0]["content"])
+        # JSON-escaped nested values cannot slip through the credential check.
+        provider = Provider("openai", "test-model", api_key="#AABBCC")
+        raw = json.dumps(styled).replace("#AABBCC", chr(92) + "u0023AABBCC")
+        response = MagicMock(status=200)
+        response.getheader.return_value = "application/json"
+        response.read.return_value = provider_reply(raw)
+        with patch("bridge.providers.http.client.HTTPSConnection") as factory:
+            factory.return_value.getresponse.return_value = response
+            with self.assertRaises(ProviderError):
+                provider.propose("menu", None)
+
+    def test_preview_and_creation_share_style_mapping(self):
+        view = (ROOT / "src/UI/ProposalView.luau").read_text()
+        adapter = (ROOT / "src/Studio/ProposalApplicator.luau").read_text()
+        self.assertIn("Style.apply(node, item, previewNew, StyleAdapter)", view)
+        self.assertIn("Style.describe(node)", view)
+        self.assertIn("Style.apply(node, item, new, StyleAdapter)", adapter)
+        self.assertIn("9 / 16", view)
+        self.assertIn("16 / 9", view)
+
     def test_strict_json_not_repaired(self):
         for raw in ("", "not json", "read this " + json.dumps(VALID),
                     "```json\n" + json.dumps(VALID) + "\n```",
@@ -76,10 +102,10 @@ class ProposalValidationTests(unittest.TestCase):
         controller = (ROOT / "src/Studio/BridgeController.luau").read_text()
         for forbidden in ("game:GetService", "GuiMutator", "ChangeHistoryService", "loadstring", "Instance.new(node.class)"):
             self.assertNotIn(forbidden, view)
-        self.assertIn('Instance.new("TextLabel")', view)
-        self.assertEqual(view.count('Instance.new("TextButton")'), 2)  # discard and approve controls
+        self.assertIn('previewNew("TextLabel")', view)
+        self.assertEqual(view.count('Instance.new("TextButton")'), 3)  # aspect, discard and approve controls
         self.assertIn("Validator.validate(value)", view)
-        self.assertIn("previewRoot:Destroy()", view)
+        self.assertIn("previewObjects[index]:Destroy()", view)
         self.assertIn("Proposal.validResponse(result)", controller)
         self.assertIn("view.Proposal.SetProposal(nil)", controller)
         self.assertNotIn("GuiMutator", controller)

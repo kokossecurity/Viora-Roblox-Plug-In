@@ -100,11 +100,16 @@ class Provider:
         value = parse_proposal(self._complete(prompt, snapshot, proposal=True))
         # Also inspect decoded strings, so JSON escaping cannot bypass the
         # credential check on the provider's raw response.
-        if self.api_key and (
-            self.api_key in value["summary"]
-            or any(self.api_key in field for node in value["nodes"]
-                   for field in node.values() if isinstance(field, str))
-        ):
+        def contains_key(item):
+            if isinstance(item, str):
+                return self.api_key in item
+            if isinstance(item, dict):
+                return any(contains_key(field) for field in item.values())
+            if isinstance(item, list):
+                return any(contains_key(field) for field in item)
+            return False
+
+        if self.api_key and contains_key(value):
             raise ProviderError("Invalid proposal response.")
         return value
 

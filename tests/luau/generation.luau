@@ -1,9 +1,25 @@
 local Generation = require("../../src/Core/ProposalGeneration")
+local Style = require("../../src/Core/ProposalStyle")
 local Validator = require("../../src/Core/ProposalValidator")
 local History = require("../../src/Core/HistoryTransaction")
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
-local valid = serde.decode("json", fs.readFile("tests/fixtures/proposals.json"))[1].proposal
+local cases = serde.decode("json", fs.readFile("tests/fixtures/proposals.json"))
+local valid = cases[1].proposal
+local styled, wide
+for _, case in cases do
+    if case.name == "v2 styled vertical layout" then styled = case.proposal end
+    if case.name == "v2 styled horizontal layout" then wide = case.proposal end
+end
+assert(styled and wide)
+local styleApi = {
+    udim = function(v) return v end,
+    color = function(hex) return hex end,
+    sequence = function(first, last) return {first, last} end,
+    border = "Border", vertical = "Vertical", horizontal = "Horizontal", layoutOrder = "LayoutOrder",
+    alignX = {start = "Left", center = "Center", ["end"] = "Right"},
+    alignY = {start = "Top", center = "Center", ["end"] = "Bottom"},
+}
 
 local function harness(options)
     options = options or {}
@@ -44,6 +60,7 @@ local function harness(options)
         scale = function(x, y) return {x, y} end,
         sibling = "Sibling",
         font = "Gotham",
+        decorate = function(node, item, new) Style.apply(node, item, new, styleApi) end,
     }
     return deps, root, existing, objects, calls
 end
@@ -111,3 +128,57 @@ for _, options in {{reject = true}, {play = true}, {failAt = 3}, {commitFails = 
     if options.play then assert(#calls == 0) end
 end
 print("Generation tests passed: frozen review, consent, hierarchy, properties, one recording, collision, rollback and edit-mode guard")
+
+
+local function childOf(objects, parent, class)
+    for _, obj in objects do
+        if obj.Parent == parent and obj.ClassName == class then return obj end
+    end
+    error("Missing " .. class)
+end
+
+for _, proposal in {styled, wide} do
+    local reviewed = Generation.review(proposal, Validator.validate)
+    assert(reviewed and table.isfrozen(reviewed.nodes[2].style) and table.isfrozen(reviewed.nodes[2].style.stroke))
+    assert(reviewed.nodes[2].style.stroke ~= proposal.nodes[2].style.stroke)
+    assert(not pcall(function() reviewed.nodes[2].style.stroke.thickness = 8 end))
+    local deps, root, existing, objects, calls = harness()
+    local ok, screen = Generation.apply(reviewed, true, deps)
+    assert(ok and screen.Parent == root and existing.Parent == root)
+    assert(table.concat(calls, ",") == "begin,commit")
+    local rootFrame = childOf(objects, screen, "Frame")
+    local card = childOf(objects, rootFrame, "Frame")
+    local corner = childOf(objects, card, "UICorner")
+    local stroke = childOf(objects, card, "UIStroke")
+    local gradient = childOf(objects, card, "UIGradient")
+    local padding = childOf(objects, card, "UIPadding")
+    local layout = childOf(objects, card, "UIListLayout")
+    assert(corner.CornerRadius == 0.075)
+    assert(stroke.ApplyStrokeMode == "Border" and stroke.Thickness == 2 and stroke.Transparency == .25 and stroke.Color == "#AABBCC")
+    assert(gradient.Color[1] == "#FFFFFF" and gradient.Color[2] == "#555555" and gradient.Rotation == 45)
+    assert(padding.PaddingLeft == .05 and padding.PaddingRight == .05 and padding.PaddingTop == .05 and padding.PaddingBottom == .05)
+    assert(layout.Padding == .025 and layout.SortOrder == "LayoutOrder")
+    local vertical = proposal == styled
+    assert(layout.FillDirection == (if vertical then "Vertical" else "Horizontal"))
+    assert(layout.HorizontalAlignment == (if vertical then "Center" else "Left"))
+    assert(layout.VerticalAlignment == (if vertical then "Top" else "Center"))
+    local button = childOf(objects, card, "TextButton")
+    assert(button.LayoutOrder == 3 and button.Position[1] == 0)
+    assert(childOf(objects, button, "UICorner").CornerRadius == .1)
+    assert(childOf(objects, button, "UIPadding").PaddingBottom == .04)
+    local description = Style.describe(reviewed.nodes[2])
+    for _, term in {"Corner radius", "Stroke", "Gradient", "Padding", "Layout"} do
+        assert(string.find(description, term, 1, true))
+    end
+end
+
+-- Force failure midway through decoration and once at commit; neither may
+-- leave a partial GUI or any unattached allocated decoration behind.
+for _, options in {{failAt = 6}, {commitFails = true}} do
+    local deps, root, existing, objects, calls = harness(options)
+    assert(not Generation.apply(styled, true, deps))
+    assert(countPublished(root, objects) == 1 and existing.Parent == root)
+    assert(calls[#calls] == "cancel")
+    for index = 2, #objects do assert(objects[index].Destroyed) end
+end
+print("Advanced generation tests passed: shared style mapping, nested immutable review, both layout axes, decorations and rollback")

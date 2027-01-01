@@ -2,6 +2,8 @@
 local Validator = require(script.Parent.Parent.Core.ProposalValidator)
 local Generation = require(script.Parent.Parent.Core.ProposalGeneration)
 local History = require(script.Parent.Parent.Core.HistoryTransaction)
+local Style = require(script.Parent.Parent.Core.ProposalStyle)
+local StyleAdapter = require(script.Parent.Parent.UI.ProposalStyleAdapter)
 local Applicator = {}
 
 local function rgb(hex: string): Color3
@@ -23,6 +25,9 @@ function Applicator.apply(value: any, approved: boolean): (boolean, any)
         scale = UDim2.fromScale,
         sibling = Enum.ZIndexBehavior.Sibling,
         font = Enum.Font.Gotham,
+        decorate = function(node: any, item: any, new: (string) -> any)
+            Style.apply(node, item, new, StyleAdapter)
+        end,
     })
 end
 
