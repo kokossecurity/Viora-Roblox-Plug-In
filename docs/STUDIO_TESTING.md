@@ -108,3 +108,14 @@ CI validates source wiring, pure Luau behavior and packaging; these interactive 
 4. Undo and redo once; verify the entire new ScreenGui including styling
    components disappears and returns, without touching existing GUIs.
 5. Request a version 1 proposal and verify it still previews and creates.
+
+## Selected GUI editing
+
+1. Select one existing Frame or TextButton, request an edit, verify only
+   its selected values and text are sent, and verify no changes yet.
+2. Compare before/after mockups and diff. Approve; verify only listed
+   properties changed, then Undo and Redo the entire batch.
+3. Before approval, change a property, selection or parent; verify approval
+   is rejected. Test playtest, disconnect, discard and mode change too.
+4. Try invalid properties, unsupported objects and RichText, and verify no
+   writes. Simulate a provider returning a path, extra key or code; reject.

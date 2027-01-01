@@ -80,3 +80,9 @@ Roblox Studio. Interactive plugin behavior requires the [Studio smoke test](STUD
 The widget is initially closed and lets Studio restore its previous state.
 Unloading disconnects listeners and destroys owned UI, including on failed
 initialization or unloading during asynchronous widget creation.
+
+The selected-object edit path uses bridge/edits.py and Core/GuiEditPlan.luau
+for a separate validated property-diff contract. GuiEditApplicator captures
+local instance identity and raw properties; GuiEditView previews isolated
+mockups. Only explicit local approval may invoke a single history-recorded
+edit transaction. There is no remote mutation endpoint.

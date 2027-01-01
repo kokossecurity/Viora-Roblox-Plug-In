@@ -12,8 +12,10 @@ from typing import Mapping
 
 if __package__:
     from .proposals import MAX_JSON_BYTES, PROPOSAL_SYSTEM, parse_proposal
+    from .edits import EDIT_SYSTEM, parse_edit, valid_target
 else:
     from proposals import MAX_JSON_BYTES, PROPOSAL_SYSTEM, parse_proposal
+    from edits import EDIT_SYSTEM, parse_edit, valid_target
 
 MAX_PROMPT = 2000
 MAX_ANSWER = 8000
@@ -98,6 +100,14 @@ class Provider:
 
     def propose(self, prompt: str, snapshot: dict | None) -> dict:
         value = parse_proposal(self._complete(prompt, snapshot, proposal=True))
+        return self._checked(value)
+
+    def edit(self, prompt: str, snapshot: dict) -> dict:
+        if not valid_target(snapshot):
+            raise ProviderError("Invalid selected GUI metadata.")
+        return self._checked(parse_edit(self._complete(prompt, snapshot, proposal=True, editing=True), snapshot))
+
+    def _checked(self, value: dict) -> dict:
         # Also inspect decoded strings, so JSON escaping cannot bypass the
         # credential check on the provider's raw response.
         def contains_key(item):
@@ -113,7 +123,7 @@ class Provider:
             raise ProviderError("Invalid proposal response.")
         return value
 
-    def _complete(self, prompt: str, snapshot: dict | None, *, proposal: bool) -> str:
+    def _complete(self, prompt: str, snapshot: dict | None, *, proposal: bool, editing: bool = False) -> str:
         # Fixed destinations only; http.client does not follow redirects or use
         # environment proxies. TLS uses the system trust store for the hosted API.
         if self.kind == "local":
@@ -126,7 +136,7 @@ class Provider:
         payload = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": PROPOSAL_SYSTEM if proposal else SYSTEM},
+                {"role": "system", "content": EDIT_SYSTEM if editing else PROPOSAL_SYSTEM if proposal else SYSTEM},
                 {"role": "user", "content": json.dumps(
                     {"question": prompt, "gui_metadata": snapshot}, ensure_ascii=True
                 )},
@@ -220,7 +230,7 @@ class ProviderRouter:
             if not authorize(index):
                 raise ProviderError("Router consent expired.")
             try:
-                return (provider.propose if mode == "proposal" else provider.ask)(prompt, snapshot)
+                return (provider.edit if mode == "edit" else provider.propose if mode == "proposal" else provider.ask)(prompt, snapshot)
             except TemporaryProviderError as exc:
                 self._cooldowns[provider.port] = time.monotonic() + exc.delay
         raise RouterExhausted("All authorized routes are temporarily unavailable.")

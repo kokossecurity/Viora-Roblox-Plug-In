@@ -16,8 +16,8 @@ proprietary UI format.
 > manual GUI editing, an optional local read-only MCP connection, and
 > opt-in text advice and structured GUI design proposals with review and approved creation
 > from a configured AI model.
-> It does not yet include image understanding, modifying existing GUIs through AI,
-> or code generation.
+> It also supports reviewed AI-assisted edits to a selected GUI object.
+> It does not yet include image understanding, multi-object AI editing, or code generation.
 > Those capabilities are design goals, not features of this build.
 
 ## Intended capabilities
@@ -246,6 +246,25 @@ the entire creation. If generation fails, Viora cancels the recording and
 attempts to remove any newly created objects. See the
 [proposal format and validation rules](docs/GUI_PROPOSALS.md).
 
+## AI-assisted editing of existing GUIs
+
+Select one Frame, TextLabel or TextButton under StarterGui in Edit mode.
+Cycle the AI mode to **Edit selected GUI**, enter the change you want, and
+choose **Send prompt + selected properties & text**. This explicitly shares
+the selected object's bounded position, size, background, visibility and
+(where applicable) text and text styling with the configured provider, not
+its path, descendants or scripts. Do not select objects containing secrets.
+Router mode also explicitly authorizes fallback to the listed local services.
+
+Viora shows an approximate before-and-after visual comparison and the exact
+proposed property differences. Click **Approve changes to selected GUI**
+to apply the review in one undoable history recording. A stale selection,
+moved target, or changed original property blocks approval. Discarding,
+disconnecting or switching modes clears the review. No AI request can edit
+Studio directly; approval is a local action. The scope is one selected
+object, not its children, and preview does not reproduce existing decoration
+or layout constraints. See [AI editing details](docs/GUI_EDITS.md).
+
 ## Project structure
 
 ```text
@@ -306,6 +325,7 @@ lune run tests/luau/editor
 lune run tests/luau/bridge
 lune run tests/luau/proposals
 lune run tests/luau/generation
+lune run tests/luau/edits
 ```
 
 These tests verify the Rojo mapping, required files, licensing,

@@ -4,6 +4,8 @@ local Protocol = require(script.Parent.Parent.Core.BridgeProtocol)
 local Proposal = require(script.Parent.Parent.Core.ProposalValidator)
 local Generation = require(script.Parent.Parent.Core.ProposalGeneration)
 local Applicator = require(script.Parent.ProposalApplicator)
+local Edit = require(script.Parent.Parent.Core.GuiEditPlan)
+local EditApplicator = require(script.Parent.GuiEditApplicator)
 local HierarchyModel = require(script.Parent.Parent.Core.HierarchyModel)
 local BridgeView = require(script.Parent.Parent.UI.BridgeView)
 local Controller = {}
@@ -66,7 +68,10 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local providerReady = false
     local providerInfo: any = nil
     local asking = false
-    local proposalMode = false
+    local mode = "advice"
+    local reviewedEdit: any = nil
+    local capturedEdit: any = nil
+    local selectionRevision = 0
     local reviewed: any = nil
     local applying = false
 
@@ -83,7 +88,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         providerReady = false
         providerInfo = nil
         asking = false
-        proposalMode = false
+        mode = "advice"
+        reviewedEdit, capturedEdit = nil, nil
         reviewed = nil
         local token, id = secret, session
         secret, session = nil, nil
@@ -92,7 +98,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             view.Token.Text = ""
             view.SetActive(false)
             view.SetBusy(false)
-            view.SetMode(false)
+            view.SetMode("advice")
             view.SetProvider(nil)
             view.SetStatus(message, ok)
         end
@@ -137,7 +143,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             providerReady = Protocol.validProvider(info)
             providerInfo = if providerReady then info else nil
             view.SetProvider(providerInfo)
-            view.SetStatus(if providerReady then "Connected · AI available (read-only)" else "Connected · read-only (no AI provider)", true)
+            view.SetStatus(if providerReady then "Connected · AI available (local approval for edits)" else "Connected · read-only (no AI provider)", true)
             while alive(ticket) do
                 local polled, response = request("/poll", token, { session = id })
                 if not alive(ticket) then break end
@@ -181,8 +187,21 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             view.SetAnswer("Enter a question of 1–2000 characters.")
             return
         end
-        local proposing = proposalMode
-        local payload: any = { session = id, prompt = prompt, consent = true, mode = if proposing then "proposal" else "advice" }
+        local proposing = mode == "proposal"
+        local editing = mode == "edit"
+        local captured: any = nil
+        local selectionTicket = selectionRevision
+        local payload: any = { session = id, prompt = prompt, consent = true, mode = mode }
+        if editing then
+            if shareHierarchy then return end
+            local ok, value, reason = pcall(EditApplicator.capture)
+            if not ok or not value then
+                view.SetAnswer(if ok then (reason or "Unsupported selection.") else "Could not read the selected GUI.")
+                return
+            end
+            captured = value
+            payload.snapshot = captured.wire
+        end
         local routing = providerInfo ~= nil and providerInfo.kind == "router"
         if routing then payload.routeConsent = true end
         if shareHierarchy then
@@ -195,6 +214,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         end
         asking = true
         reviewed = nil
+        reviewedEdit, capturedEdit = nil, nil
+        view.Edit.SetPlan(nil, nil)
         view.Prompt.Text = ""
         view.SetBusy(true)
         view.Proposal.SetProposal(nil)
@@ -226,7 +247,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
                     return
                 end
                 local valid = ok and (if proposing and result.status == "done"
-                    then Proposal.validResponse(result) else Protocol.validAnswer(result))
+                    then Proposal.validResponse(result) elseif editing and result.status == "done"
+                    then Edit.validResponse(result, captured.wire) else Protocol.validAnswer(result))
                 if not valid then
                     stop("AI response rejected; reconnect if needed.", false)
                     return
@@ -234,7 +256,19 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
                 if result.status ~= "pending" then
                     asking = false
                     view.SetBusy(false)
-                    if proposing and result.status == "done" then
+                    if editing and result.status == "done" then
+                        if selectionTicket ~= selectionRevision or not EditApplicator.current(captured) then
+                            view.SetAnswer("Selection or properties changed. Request a fresh edit.")
+                        else
+                            local plan = Edit.review(result.edit, captured.wire)
+                            if plan and view.Edit.SetPlan(plan, captured.name) then
+                                reviewedEdit, capturedEdit = plan, captured
+                                view.SetAnswer("Review the proposed changes. Nothing was edited.")
+                            else
+                                view.SetAnswer("No applicable changes or preview could not be rendered.")
+                            end
+                        end
+                    elseif proposing and result.status == "done" then
                         local candidate = Generation.review(result.proposal, Proposal.validate)
                         if candidate and view.Proposal.SetProposal(candidate) then
                             reviewed = candidate
@@ -255,9 +289,11 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
 
     table.insert(connections, view.Mode.Activated:Connect(function()
         if asking or applying or not providerReady or not alive(generation) then return end
-        proposalMode = not proposalMode
+        mode = if mode == "advice" then "proposal" elseif mode == "proposal" then "edit" else "advice"
         reviewed = nil
-        view.SetMode(proposalMode)
+        reviewedEdit, capturedEdit = nil, nil
+        view.Edit.SetPlan(nil, nil)
+        view.SetMode(mode)
         view.Proposal.SetProposal(nil)
         view.SetAnswer("")
     end))
@@ -269,7 +305,7 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         end
     end))
     table.insert(connections, view.Proposal.Apply.Activated:Connect(function()
-        if asking or applying or not proposalMode or not reviewed or not alive(generation) then return end
+        if asking or applying or mode ~= "proposal" or not reviewed or not alive(generation) then return end
         -- The explicit local button is the only approval path. Consume the
         -- immutable reviewed snapshot before mutation so double clicks cannot repeat it.
         local approved = reviewed
@@ -286,6 +322,33 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             view.SetAnswer("GUI creation failed: " .. tostring(result))
         else
             view.SetAnswer("GUI creation failed unexpectedly. Review StarterGui and Studio history.")
+        end
+    end))
+    table.insert(connections, view.Edit.Discard.Activated:Connect(function()
+        if not asking and not applying then
+            reviewedEdit, capturedEdit = nil, nil
+            view.Edit.SetPlan(nil, nil)
+            view.SetAnswer("Edit discarded.")
+        end
+    end))
+    table.insert(connections, view.Edit.Apply.Activated:Connect(function()
+        if asking or applying or mode ~= "edit" or not reviewedEdit or not capturedEdit or not alive(generation) then return end
+        local plan, capture = reviewedEdit, capturedEdit
+        reviewedEdit, capturedEdit = nil, nil
+        applying = true
+        view.SetBusy(true)
+        view.Edit.SetPlan(nil, nil)
+        local called, ok, reason = pcall(EditApplicator.apply, plan, capture, true)
+        applying = false
+        view.SetBusy(false)
+        view.SetAnswer(if called then tostring(reason) else "Edit failed unexpectedly; review the GUI and history.")
+    end))
+    table.insert(connections, game:GetService("Selection").SelectionChanged:Connect(function()
+        selectionRevision += 1
+        if reviewedEdit then
+            reviewedEdit, capturedEdit = nil, nil
+            view.Edit.SetPlan(nil, nil)
+            view.SetAnswer("Selection changed. Request a fresh edit.")
         end
     end))
     table.insert(connections, view.Ask.Activated:Connect(function() ask(false) end))

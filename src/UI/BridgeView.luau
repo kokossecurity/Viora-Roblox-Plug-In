@@ -1,6 +1,7 @@
 --!strict
 local Theme = require(script.Parent.Theme)
 local ProposalView = require(script.Parent.ProposalView)
+local GuiEditView = require(script.Parent.GuiEditView)
 local BridgeView = {}
 
 export type View = {
@@ -16,8 +17,9 @@ export type View = {
     SetBusy: (boolean) -> (),
     SetAnswer: (string) -> (),
     Mode: TextButton,
-    SetMode: (boolean) -> (),
+    SetMode: (string) -> (),
     Proposal: ProposalView.View,
+    Edit: GuiEditView.Controls,
 }
 
 local function label(parent: GuiObject, order: number, value: string): TextLabel
@@ -52,7 +54,7 @@ function BridgeView.mount(parent: GuiObject, order: number): View
     heading.TextColor3 = Theme.Text
     heading.TextSize = 16
     heading.Font = Enum.Font.GothamBold
-    label(section, 2, "Optional. Allows a local client to read GUI names, classes, nesting and selection only. No code or edits. Hiding this panel disconnects.")
+    label(section, 2, "Optional. Allows a local client to read GUI names, classes, nesting and selection only. No remote code or edits. Hiding this panel disconnects.")
     local token = Instance.new("TextBox")
     token.Name = "BridgeToken"
     token.LayoutOrder = 3
@@ -139,6 +141,17 @@ function BridgeView.mount(parent: GuiObject, order: number): View
     local askWithHierarchy = askButton("AskWithHierarchy", 6, "Send prompt + GUI hierarchy")
     local answer = label(ai, 7, "")
     local proposal = ProposalView.mount(ai, 8)
+    local edit = GuiEditView.mount(ai, 9)
+    local function setMode(current: string)
+        local proposing = current == "proposal"
+        local editing = current == "edit"
+        mode.Text = if editing then "Mode: Edit selected GUI" elseif proposing then "Mode: GUI proposal (preview)" else "Mode: Design advice"
+        local suffix = if routed then " (allow fallback)" else ""
+        ask.Text = (if editing then "Send prompt + selected properties & text" elseif proposing then "Preview from prompt only" else "Send prompt only") .. suffix
+        askWithHierarchy.Text = (if proposing then "Preview from prompt + GUI hierarchy" else "Send prompt + GUI hierarchy") .. suffix
+        askWithHierarchy.Visible = not editing
+        prompt.PlaceholderText = if editing then "Describe edits (selected properties and text will be shared)" elseif proposing then "Describe a new UI design (no secrets)" else "Ask for UI design advice (no secrets)"
+    end
     answer.TextColor3 = Theme.Text
     answer.RichText = false
     return {
@@ -149,21 +162,16 @@ function BridgeView.mount(parent: GuiObject, order: number): View
         AskWithHierarchy = askWithHierarchy,
         Mode = mode,
         Proposal = proposal,
-        SetMode = function(proposing)
-            mode.Text = if proposing then "Mode: GUI proposal (preview)" else "Mode: Design advice"
-            local suffix = if routed then " (allow fallback)" else ""
-            ask.Text = (if proposing then "Preview from prompt only" else "Send prompt only") .. suffix
-            askWithHierarchy.Text = (if proposing then "Preview from prompt + GUI hierarchy" else "Send prompt + GUI hierarchy") .. suffix
-            prompt.PlaceholderText = if proposing then "Describe a new UI design (no secrets)" else "Ask for UI design advice (no secrets)"
-        end,
+        Edit = edit,
+        SetMode = setMode,
         SetProvider = function(info)
             ai.Visible = info ~= nil
             prompt.Text = ""
             answer.Text = ""
             proposal.SetProposal(nil)
+            edit.SetPlan(nil, nil)
             routed = info ~= nil and info.kind == "router"
-            ask.Text = if routed then "Send prompt only (allow fallback)" else "Send prompt only"
-            askWithHierarchy.Text = if routed then "Send prompt + GUI hierarchy (allow fallback)" else "Send prompt + GUI hierarchy"
+            setMode("advice")
             if routed then
                 provider.Text = "Router · ready"
                 local names = {}

@@ -16,9 +16,11 @@ from typing import Any
 if __package__:
     from .providers import MAX_PROMPT, Provider, ProviderRouter, RouterExhausted
     from .proposals import ProposalError, validate_proposal
+    from .edits import valid_edit, valid_target
 else:
     from providers import MAX_PROMPT, Provider, ProviderRouter, RouterExhausted
     from proposals import ProposalError, validate_proposal
+    from edits import valid_edit, valid_target
 
 HOST = "127.0.0.1"
 PORT = 47681
@@ -148,8 +150,10 @@ class BridgeState:
     def start_ai(self, session: str, prompt: str, snapshot: dict | None, mode: str = "advice", route_consent: bool = False):
         with self.condition:
             self.check_session(session)
-            if mode not in ("advice", "proposal"):
+            if mode not in ("advice", "proposal", "edit"):
                 raise BridgeError("Invalid AI mode.")
+            if mode == "edit" and not valid_target(snapshot):
+                raise BridgeError("Invalid selected GUI metadata.")
             if self.provider is None:
                 raise BridgeError("AI provider is disabled.")
             if isinstance(self.provider, ProviderRouter) and route_consent is not True:
@@ -181,11 +185,17 @@ class BridgeState:
 
             if isinstance(self.provider, ProviderRouter):
                 value = self.provider.run(prompt, snapshot, mode, authorize)
+            elif mode == "edit":
+                value = self.provider.edit(prompt, snapshot)
             elif mode == "proposal":
                 value = self.provider.propose(prompt, snapshot)
             else:
                 value = self.provider.ask(prompt, snapshot)
-            if mode == "proposal":
+            if mode == "edit":
+                if not valid_edit(value, snapshot):
+                    raise ProposalError("Invalid edit proposal.")
+                result = {"status": "done", "edit": value}
+            elif mode == "proposal":
                 proposal = value
                 if not validate_proposal(proposal):
                     raise ProposalError("Invalid proposal.")
@@ -310,11 +320,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/ai/start" and ({"session", "prompt", "consent"} <= set(body) <= {"session", "prompt", "snapshot", "consent", "mode", "routeConsent"}):
                 prompt, snapshot = body["prompt"], body.get("snapshot")
                 mode = body.get("mode", "advice")
-                if mode not in ("advice", "proposal"):
+                if mode not in ("advice", "proposal", "edit"):
                     raise ValueError("Invalid AI mode")
                 if body["consent"] is not True or not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
                     raise ValueError("Invalid AI request or missing consent")
-                if snapshot is not None and not valid_snapshot(snapshot):
+                if mode == "edit" and not valid_target(snapshot):
+                    raise ValueError("Invalid selected GUI metadata")
+                if mode != "edit" and snapshot is not None and not valid_snapshot(snapshot):
                     raise ValueError("Invalid GUI metadata")
                 route_consent = body.get("routeConsent", False)
                 if type(route_consent) is not bool:

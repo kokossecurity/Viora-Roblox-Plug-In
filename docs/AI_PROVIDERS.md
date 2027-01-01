@@ -148,3 +148,5 @@ redirects. All routes can be temporarily unavailable; wait before resubmitting.
 The router does not claim unlimited quotas or verify the local service's own
 internal behavior. Advice and proposal responses retain their existing validation
 and never apply edits automatically.
+
+For existing GUI changes, use the separate [selected GUI edit mode](GUI_EDITS.md). It requires consent to share the selected properties and text, and local approval before any changes. MCP stays read-only.
