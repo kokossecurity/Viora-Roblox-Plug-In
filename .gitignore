@@ -1,0 +1,20 @@
+# Rojo and Roblox build output
+build/
+*.rbxm
+*.rbxmx
+*.rbxl
+*.rbxlx
+sourcemap.json
+
+# Local tooling and generated files
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+.idea/
+*.log
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
