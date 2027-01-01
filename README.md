@@ -13,9 +13,10 @@ proprietary UI format.
 
 > **Development status:** Viora currently contains its plugin project
 > foundation, a dockable Studio workspace, a GUI hierarchy inspector and
-> manual GUI editing, and an optional local read-only MCP connection.
-> It does not yet include AI provider integration, image understanding,
-> prompt-based GUI generation or code generation.
+> manual GUI editing, an optional local read-only MCP connection, and
+> opt-in text advice from a configured AI model.
+> It does not yet include image understanding, prompt-based GUI generation
+> or code generation.
 > Those capabilities are design goals, not features of this build.
 
 ## Intended capabilities
@@ -49,12 +50,12 @@ reviewable, understandable and testable by the developer.
 ### Connect optional AI providers
 
 The local Model Context Protocol (MCP) companion can expose bounded GUI
-hierarchy and selection metadata to a compatible MCP client. Direct AI
-provider integration is not yet available. Provider configuration, costs
-and model availability can vary.
-Viora itself will not guarantee free inference, and it will not silently
-send place content to a remote service. Provider credentials and permissions
-will require careful handling.
+hierarchy and selection metadata to a compatible MCP client. The companion also supports direct text requests to OpenAI or a local
+OpenAI-compatible model service such as Ollama. A developer can send a
+question alone or explicitly include bounded GUI hierarchy metadata.
+Results are plain-text design advice, not executable instructions or changes.
+Model availability and costs depend on the configured service; local
+inference can run without a hosted API key.
 
 ## Current functionality
 
@@ -180,13 +181,37 @@ arbitrary addresses. MCP runs over newline-delimited stdio JSON-RPC using the
 are private to the Studio plugin and are not an MCP HTTP transport.
 See [local bridge setup and security details](docs/MCP.md).
 
+## Optional AI provider connection
+
+AI is disabled by default. Configure one provider in the companion process
+environment before starting it. Set `VIORA_AI_PROVIDER` to `local` for a
+locally installed model service or `openai` for the hosted OpenAI API; set
+`VIORA_AI_MODEL` to the model identifier. Hosted requests require an API
+credential in `VIORA_AI_API_KEY`; it never enters Studio. To use the panel
+without an external MCP client, start the companion with
+`python3 -m bridge.server --studio` from the repository root, with the
+bridge token and provider variables already set.
+
+Authorize the local connection in Studio. The panel displays the configured
+provider and model. Write a question and choose **Send prompt only** or
+**Send prompt + GUI hierarchy**. Each click explicitly authorizes one request
+and the indicated data sharing; nothing is sent just by connecting. Advice
+is displayed as text and cannot change GUI objects. Disconnecting discards
+pending answers, but cannot undo data already transmitted to a provider.
+
+Local mode targets a loopback service (default port 11434) and requires no
+hosted credential. Use an installed local model rather than a cloud-backed
+model; a local service can itself forward data. Hosted requests may incur
+charges and are subject to the provider's data policies. See
+[AI provider setup, limitations and privacy](docs/AI_PROVIDERS.md).
+
 ## Project structure
 
 ```text
 Viora-Roblox-Plug-In/
 ├── .github/workflows/validate.yml
 ├── default.project.json
-├── bridge/server.py
+├── bridge/ (server.py, providers.py)
 ├── rokit.toml
 ├── src/
 │   ├── init.server.luau
@@ -216,6 +241,7 @@ Viora-Roblox-Plug-In/
 │   ├── test_hierarchy.py
 │   ├── test_editor.py
 │   ├── test_bridge.py
+│   ├── test_providers.py
 │   └── luau/ (editor.luau, bridge.luau)
 ├── LICENSE
 └── README.md
@@ -237,7 +263,7 @@ lune run tests/luau/bridge
 
 These tests verify the Rojo mapping, required files, licensing,
 documentation, panel wiring, hierarchy inspection, editing and lifecycle structure.
-Python also executes localhost HTTP and MCP protocol integration tests.
+Python also executes localhost HTTP, MCP protocol and simulated AI provider integration tests without using paid APIs.
 Lune executes pure Luau validation, bridge protocol and mocked history transaction tests. GitHub Actions additionally
 builds the Rojo model. These checks do **not** replace testing the
 loaded plugin in Roblox Studio. See the [Studio smoke test](docs/STUDIO_TESTING.md).
@@ -250,9 +276,11 @@ into generated game content, and provide review before applying
 potentially destructive edits. AI-generated code should never be
 treated as automatically trusted.
 
-There is no AI backend or persisted credential storage. The optional local
-connection holds its authorization token only in process memory; the token
-is never part of generated game objects. A connected MCP client receives
+Viora has no persisted credential storage. The optional local connection
+holds its authorization token only in process memory; the token is never
+part of generated game objects. Hosted provider credentials are supplied
+only to the companion process environment. Viora does not automatically
+share prompts or metadata, and does not execute provider output. A connected MCP client receives
 project metadata and may forward it to a model provider under its own policies.
 Use only clients and local programs you trust.
 

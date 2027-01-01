@@ -27,4 +27,31 @@ function Protocol.boundedName(name: string): string
     return if offset then string.sub(name, 1, offset - 1) else "[invalid name]"
 end
 
+function Protocol.validProvider(value: any): boolean
+    if type(value) ~= "table" or (value.kind ~= "local" and value.kind ~= "openai") then
+        return false
+    end
+    return type(value.model) == "string" and #value.model <= 120
+        and string.match(value.model, "^[a-zA-Z0-9][a-zA-Z0-9._:/%-]*$") ~= nil
+end
+
+function Protocol.validPrompt(value: any): boolean
+    if type(value) ~= "string" or not string.match(value, "%S") or #value > 8000 then return false end
+    local ok, length = pcall(utf8.len, value)
+    return ok and length ~= nil and length <= 2000
+end
+
+function Protocol.validRequestId(value: any): boolean
+    return type(value) == "string" and #value == 32 and string.match(value, "^[a-f0-9]+$") ~= nil
+end
+
+function Protocol.validAnswer(value: any): boolean
+    if type(value) ~= "table" then return false end
+    if value.status == "pending" then return value.text == nil end
+    if value.status ~= "done" and value.status ~= "error" then return false end
+    if type(value.text) ~= "string" or #value.text > 32000 then return false end
+    local ok, length = pcall(utf8.len, value.text)
+    return ok and length ~= nil and length <= 8000
+end
+
 return table.freeze(Protocol)

@@ -60,6 +60,8 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local generation = 0
     local secret: string? = nil
     local session: string? = nil
+    local providerReady = false
+    local asking = false
 
     local function release(token: string, id: string)
         -- Best effort; the companion also expires an abandoned session.
@@ -71,12 +73,16 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
     local function stop(message: string, ok: boolean)
         generation += 1
         active = false
+        providerReady = false
+        asking = false
         local token, id = secret, session
         secret, session = nil, nil
         if token and id then release(token, id) end
         if not disposed then
             view.Token.Text = ""
             view.SetActive(false)
+            view.SetBusy(false)
+            view.SetProvider(nil)
             view.SetStatus(message, ok)
         end
     end
@@ -116,7 +122,10 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
             end
             session = id
             if not alive(ticket) then stop("Disconnected.", true); return end
-            view.SetStatus("Connected · read-only", true)
+            local info = data.provider
+            providerReady = Protocol.validProvider(info)
+            view.SetProvider(if providerReady then info else nil)
+            view.SetStatus(if providerReady then "Connected · AI available (read-only)" else "Connected · read-only (no AI provider)", true)
             while alive(ticket) do
                 local polled, response = request("/poll", token, { session = id })
                 if not alive(ticket) then break end
@@ -151,6 +160,60 @@ function Controller.attach(widget: DockWidgetPluginGui, view: BridgeView.View): 
         end)
     end
 
+    local function ask(shareHierarchy: boolean)
+        local token, id = secret, session
+        local ticket = generation
+        if not providerReady or asking or not token or not id or not alive(ticket) then return end
+        local prompt = view.Prompt.Text
+        if not Protocol.validPrompt(prompt) then
+            view.SetAnswer("Enter a question of 1–2000 characters.")
+            return
+        end
+        local payload: any = { session = id, prompt = prompt, consent = true }
+        if shareHierarchy then
+            local ok, metadata = pcall(snapshot, "get_gui_hierarchy")
+            if not ok then
+                view.SetAnswer("Could not inspect the GUI. Nothing sent.")
+                return
+            end
+            payload.snapshot = metadata
+        end
+        asking = true
+        view.Prompt.Text = ""
+        view.SetBusy(true)
+        view.SetAnswer("Waiting for provider…")
+        task.spawn(function()
+            local sent, response = request("/ai/start", token, payload)
+            if not alive(ticket) then return end
+            local requestId = if sent and Protocol.validRequestId(response.id) then response.id else nil
+            if not requestId then
+                asking = false
+                view.SetBusy(false)
+                view.SetAnswer("Request rejected or provider busy. Check the companion.")
+                return
+            end
+            local deadline = os.clock() + 90
+            while alive(ticket) and os.clock() < deadline do
+                local ok, result = request("/ai/status", token, { session = id, id = requestId })
+                if not alive(ticket) then return end
+                if not ok or not Protocol.validAnswer(result) then
+                    stop("AI response rejected; reconnect if needed.", false)
+                    return
+                end
+                if result.status ~= "pending" then
+                    asking = false
+                    view.SetBusy(false)
+                    view.SetAnswer(result.text)
+                    return
+                end
+                task.wait(1)
+            end
+            if alive(ticket) then stop("AI request timed out; reconnect if needed.", false) end
+        end)
+    end
+
+    table.insert(connections, view.Ask.Activated:Connect(function() ask(false) end))
+    table.insert(connections, view.AskWithHierarchy.Activated:Connect(function() ask(true) end))
     table.insert(connections, view.Toggle.Activated:Connect(function()
         if active then stop("Disconnected.", true) else start() end
     end))

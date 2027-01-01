@@ -56,7 +56,9 @@ arbitrary paths, or unrestricted instance references are exported.
 
 MCP supports initialization, ping, tool discovery and tool calls using
 the stated legacy stdio protocol revisions. Other MCP capabilities,
-Streamable HTTP, AI model providers and write tools are not implemented.
+Streamable HTTP and write tools are not implemented. Direct AI provider
+connections are separate from MCP and do not add provider-call tools to
+MCP. See [AI provider setup](AI_PROVIDERS.md).
 
 ## Security and lifecycle
 

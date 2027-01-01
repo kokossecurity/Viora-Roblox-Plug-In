@@ -1,6 +1,7 @@
 """Read-only Viora MCP server (stdio) and authenticated loopback Studio bridge."""
 from __future__ import annotations
 
+import argparse
 import hmac
 import json
 import os
@@ -11,6 +12,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
+
+if __package__:
+    from .providers import MAX_PROMPT, Provider
+else:
+    from providers import MAX_PROMPT, Provider
 
 HOST = "127.0.0.1"
 PORT = 47681
@@ -70,7 +76,7 @@ class BridgeError(Exception):
 class BridgeState:
     """One explicit, expiring Studio session and one bounded read request at a time."""
 
-    def __init__(self, token: str, *, ttl=SESSION_TTL, timeout=CALL_TIMEOUT):
+    def __init__(self, token: str, *, ttl=SESSION_TTL, timeout=CALL_TIMEOUT, provider: Provider | None = None):
         if not valid_token(token):
             raise ValueError("VIORA_BRIDGE_TOKEN must be 64 lowercase hexadecimal characters")
         self.token = token.encode("ascii")
@@ -81,6 +87,9 @@ class BridgeState:
         self.last_seen = 0.0
         self.pending = None
         self.result = None
+        self.provider = provider
+        self.ai_job = None
+        self.ai_busy = False
 
     def authorized(self, header: str) -> bool:
         return hmac.compare_digest(header.encode("latin-1", errors="replace"), b"Bearer " + self.token)
@@ -90,6 +99,7 @@ class BridgeState:
             self.session = None
             self.pending = None
             self.result = None
+            self.ai_job = None
             self.condition.notify_all()
 
     def connect(self) -> str:
@@ -130,7 +140,51 @@ class BridgeState:
             self.session = None
             self.pending = None
             self.result = None
+            self.ai_job = None
             self.condition.notify_all()
+
+    def start_ai(self, session: str, prompt: str, snapshot: dict | None):
+        with self.condition:
+            self.check_session(session)
+            if self.provider is None:
+                raise BridgeError("AI provider is disabled.")
+            if self.ai_busy or self.ai_job is not None:
+                raise BridgeError("Another AI request is in progress.")
+            job = {"id": secrets.token_hex(16), "status": "pending"}
+            self.ai_job = job
+            self.ai_busy = True
+            threading.Thread(target=self._run_ai, args=(session, job, prompt, snapshot), daemon=True).start()
+            return job["id"]
+
+    def _run_ai(self, session, job, prompt, snapshot):
+        result = {"status": "error", "text": "Provider request failed."}
+        try:
+            with self.condition:
+                self.expire()
+                if self.session != session or self.ai_job is not job:
+                    return
+            # The network call runs outside the bridge lock. Disconnect
+            # invalidates the response, not an already transmitted request.
+            result = {"status": "done", "text": self.provider.ask(prompt, snapshot)}
+        except Exception:
+            # Even provider error strings are not forwarded to the plugin.
+            result = {"status": "error", "text": "Provider request failed. Check the model, credentials and service."}
+        finally:
+            with self.condition:
+                self.ai_busy = False
+                self.expire()
+                if self.session == session and self.ai_job is job:
+                    job.update(result)
+
+    def ai_status(self, session: str, identifier: str):
+        with self.condition:
+            self.check_session(session)
+            if not self.ai_job or self.ai_job["id"] != identifier:
+                raise BridgeError("Unknown AI request.")
+            result = {k: v for k, v in self.ai_job.items() if k != "id"}
+            if result["status"] != "pending":
+                self.ai_job = None
+            return result
 
     def call(self, name: str):
         if name not in TOOLS:
@@ -194,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
         authorization = self.headers.get_all("Authorization")
         if not authorization or len(authorization) != 1 or not state.authorized(authorization[0]):
             return self.write_json(401, {"error": "Authorization required."})
-        if self.path not in {"/connect", "/poll", "/result", "/disconnect"}:
+        if self.path not in {"/connect", "/poll", "/result", "/disconnect", "/ai/start", "/ai/status"}:
             return self.write_json(404, {"error": "Unknown endpoint."})
         lengths = self.headers.get_all("Content-Length")
         if self.headers.get_all("Transfer-Encoding") or not lengths or len(lengths) != 1:
@@ -214,7 +268,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("Object required")
             if self.path == "/connect" and set(body) == {"protocol"} and type(body["protocol"]) is int and body["protocol"] == 1:
-                return self.write_json(200, {"session": state.connect()})
+                session = state.connect()
+                return self.write_json(200, {"session": session, "provider": state.provider.public_info() if state.provider else None})
             if self.path == "/poll" and set(body) == {"session"}:
                 return self.write_json(200, {"job": state.poll(body["session"])})
             if self.path == "/result" and set(body) == {"session", "id", "result"}:
@@ -222,6 +277,17 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid job identifier")
                 state.submit(body["session"], body["id"], body["result"])
                 return self.write_json(200, {"ok": True})
+            if self.path == "/ai/start" and set(body) in ({"session", "prompt", "consent"}, {"session", "prompt", "snapshot", "consent"}):
+                prompt, snapshot = body["prompt"], body.get("snapshot")
+                if body["consent"] is not True or not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
+                    raise ValueError("Invalid AI request or missing consent")
+                if snapshot is not None and not valid_snapshot(snapshot):
+                    raise ValueError("Invalid GUI metadata")
+                return self.write_json(200, {"id": state.start_ai(body["session"], prompt, snapshot)})
+            if self.path == "/ai/status" and set(body) == {"session", "id"}:
+                if not isinstance(body["id"], str) or not re.fullmatch(r"[a-f0-9]{32}", body["id"]):
+                    raise ValueError("Invalid AI request identifier")
+                return self.write_json(200, state.ai_status(body["session"], body["id"]))
             if self.path == "/disconnect" and set(body) == {"session"}:
                 state.disconnect(body["session"])
                 return self.write_json(200, {"ok": True})
@@ -324,8 +390,12 @@ def serve_stdio(mcp: MCP, source, output):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Viora local companion")
+    parser.add_argument("--studio", action="store_true", help="Run without an external MCP client")
+    args = parser.parse_args()
     try:
-        state = BridgeState(os.environ.get("VIORA_BRIDGE_TOKEN", ""))
+        provider = Provider.from_env(os.environ)
+        state = BridgeState(os.environ.get("VIORA_BRIDGE_TOKEN", ""), provider=provider)
         server = make_server(state)
     except (ValueError, OSError) as exc:
         print(f"Viora: {exc}", file=sys.stderr)
@@ -334,7 +404,14 @@ def main():
     thread.start()
     try:
         print(f"Viora bridge listening on {HOST}:{PORT}; connect explicitly in Studio.", file=sys.stderr)
-        serve_stdio(MCP(state), sys.stdin.buffer, sys.stdout)
+        if args.studio:
+            try:
+                while thread.is_alive():
+                    thread.join(0.5)
+            except KeyboardInterrupt:
+                pass
+        else:
+            serve_stdio(MCP(state), sys.stdin.buffer, sys.stdout)
     finally:
         server.shutdown()
         server.server_close()

@@ -82,7 +82,6 @@ function Panel.mount(widget: DockWidgetPluginGui): { CloseButton: TextButton, Hi
     stroke.Parent = card
     label(card, "StatusHeading", "Workspace ready", 1, 16, Theme.Accent, Enum.Font.GothamBold)
     label(card, "StatusText", "Inspect and edit authored GUI with Studio history.", 2, 13, Theme.Text, Enum.Font.Gotham)
-    label(card, "ProviderStatus", "AI provider: not connected", 3, 12, Theme.Muted, Enum.Font.Gotham)
 
     local close = Instance.new("TextButton")
     close.Name = "ClosePanel"

@@ -37,7 +37,13 @@ relative to that root, so no modules need to live inside a game service.
 - `bridge/server.py` implements MCP stdio request handling and an isolated
   authenticated HTTP bridge with expiring sessions. It does not call editing
   modules or execute model output.
-- Prompt processing, AI provider transports and automated editing tools are not present yet.
+- `bridge/providers.py` implements optional text-only provider connections with
+  immutable process configuration, fixed destinations, TLS for hosted requests,
+  bounded responses and no model tools. The companion handles one in-flight
+  provider request asynchronously, tied to the authorized Studio session.
+- The Studio bridge exposes two explicit send actions (prompt only or prompt
+  plus bounded hierarchy). Results remain untrusted display text. There is
+  no automatic editing or generated code execution.
 
 ## Expected future boundaries
 

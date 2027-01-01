@@ -44,3 +44,24 @@ CI validates source wiring, pure Luau behavior and packaging; these interactive 
 4. Select an unrelated Workspace instance and verify it is excluded. Confirm scripts and text property values are not exported.
 5. Disconnect, hide the panel, enter Play mode, and unload the plugin in separate tests. Verify calls fail rather than returning data. Reopen and explicitly reconnect.
 6. Stop the companion during inspection; confirm the plugin disconnects and no automatic reconnection occurs. Check existing editing and undo/redo behavior remains unchanged.
+
+## AI provider connection
+
+1. Start the companion with providers disabled; verify the manual editor and
+   MCP inspection still work, and that no AI send controls appear.
+2. Configure a locally installed model as described in AI_PROVIDERS.md and start
+   the companion in Studio-only mode. Authorize the read-only session.
+3. Check that the selected provider and model are displayed. Connect and wait
+   without sending; the provider should receive no request.
+4. Type a UI design question, choose Send prompt only, and verify a text answer
+   appears. Use a disposable hierarchy, then choose Send prompt + GUI hierarchy;
+   verify the request includes only names, classes, nesting and truncation.
+5. Attempt a second submission while the first is running. Verify no second
+   request is sent. Stop the model service and verify the error is displayed
+   without revealing credentials or altering the place.
+6. Disconnect, hide the panel, enter Play mode or unload while waiting for an
+   answer. Verify no stale answer is shown and reconnect explicitly.
+7. For hosted testing, use disposable metadata and an authorized test account
+   only if you explicitly approve the potential charges. Verify the configured
+   destination is displayed and no API credential appears in Studio.
+8. Verify neither AI action modifies GUI objects or Studio history.

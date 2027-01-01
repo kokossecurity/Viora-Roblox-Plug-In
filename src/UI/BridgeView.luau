@@ -7,6 +7,12 @@ export type View = {
     Toggle: TextButton,
     SetStatus: (string, boolean) -> (),
     SetActive: (boolean) -> (),
+    Prompt: TextBox,
+    Ask: TextButton,
+    AskWithHierarchy: TextButton,
+    SetProvider: (any) -> (),
+    SetBusy: (boolean) -> (),
+    SetAnswer: (string) -> (),
 }
 
 local function label(parent: GuiObject, order: number, value: string): TextLabel
@@ -71,9 +77,88 @@ function BridgeView.mount(parent: GuiObject, order: number): View
     corner.CornerRadius = UDim.new(0, 6)
     corner.Parent = toggle
     local status = label(section, 5, "Disconnected")
+    local ai = Instance.new("Frame")
+    ai.Name = "ProviderControls"
+    ai.LayoutOrder = 6
+    ai.Size = UDim2.new(1, 0, 0, 0)
+    ai.AutomaticSize = Enum.AutomaticSize.Y
+    ai.BackgroundTransparency = 1
+    ai.Visible = false
+    ai.Parent = section
+    local aiLayout = Instance.new("UIListLayout")
+    aiLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    aiLayout.Padding = UDim.new(0, 6)
+    aiLayout.Parent = ai
+    local provider = label(ai, 1, "")
+    provider.TextColor3 = Theme.Text
+    local consent = label(ai, 2, "")
+    local prompt = Instance.new("TextBox")
+    prompt.Name = "AiPrompt"
+    prompt.LayoutOrder = 3
+    prompt.Size = UDim2.new(1, 0, 0, 76)
+    prompt.BackgroundColor3 = Theme.Surface
+    prompt.BorderSizePixel = 0
+    prompt.TextColor3 = Theme.Text
+    prompt.PlaceholderColor3 = Theme.Muted
+    prompt.PlaceholderText = "Ask for UI design advice (no secrets)"
+    prompt.Text = ""
+    prompt.ClearTextOnFocus = false
+    prompt.TextWrapped = true
+    prompt.MultiLine = true
+    prompt.TextXAlignment = Enum.TextXAlignment.Left
+    prompt.TextYAlignment = Enum.TextYAlignment.Top
+    prompt.TextSize = 13
+    prompt.Font = Enum.Font.Gotham
+    prompt.Parent = ai
+    local function askButton(name: string, order: number, title: string): TextButton
+        local button = Instance.new("TextButton")
+        button.Name = name
+        button.LayoutOrder = order
+        button.Size = UDim2.new(1, 0, 0, 36)
+        button.BackgroundColor3 = Theme.Button
+        button.BorderSizePixel = 0
+        button.TextColor3 = Theme.Text
+        button.TextSize = 13
+        button.Font = Enum.Font.GothamMedium
+        button.TextWrapped = true
+        button.Text = title
+        button.Parent = ai
+        local rounded = Instance.new("UICorner")
+        rounded.CornerRadius = UDim.new(0, 6)
+        rounded.Parent = button
+        return button
+    end
+    local ask = askButton("AskAI", 4, "Send prompt only")
+    local askWithHierarchy = askButton("AskWithHierarchy", 5, "Send prompt + GUI hierarchy")
+    local answer = label(ai, 6, "")
+    answer.TextColor3 = Theme.Text
+    answer.RichText = false
     return {
         Token = token,
         Toggle = toggle,
+        Prompt = prompt,
+        Ask = ask,
+        AskWithHierarchy = askWithHierarchy,
+        SetProvider = function(info)
+            ai.Visible = info ~= nil
+            prompt.Text = ""
+            answer.Text = ""
+            if info then
+                provider.Text = (if info.kind == "openai" then "OpenAI (cloud)" else "Local model service") .. " · " .. info.model
+                consent.Text = (if info.kind == "openai" then "Sends data to OpenAI; charges may apply. " else "Sends data to the configured local service; it may relay data. ")
+                    .. "Click a send button to consent. Hierarchy sharing includes GUI names, classes and nesting. Replies are advice only."
+            end
+        end,
+        SetBusy = function(busy)
+            prompt.TextEditable = not busy
+            ask.Active = not busy
+            askWithHierarchy.Active = not busy
+            ask.AutoButtonColor = not busy
+            askWithHierarchy.AutoButtonColor = not busy
+        end,
+        SetAnswer = function(message)
+            answer.Text = message
+        end,
         SetStatus = function(message, ok)
             status.Text = message
             status.TextColor3 = if ok then Theme.Accent else Color3.fromRGB(255, 175, 175)
