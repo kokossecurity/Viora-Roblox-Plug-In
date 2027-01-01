@@ -12,7 +12,7 @@ transitions and interaction logic rather than locking a project into a
 proprietary UI format.
 
 > **Development status:** Viora currently contains its plugin project
-> foundation and bootstrap. It does not yet include a dockable editor,
+> foundation and a dockable Studio workspace. It does not yet include
 > AI connectivity, image understanding, GUI generation or code generation.
 > Those capabilities are design goals, not features of this build.
 
@@ -55,8 +55,9 @@ will require careful handling.
 ## Current functionality
 
 This repository can be built as a Roblox plugin model. The entry script
-loads a small modular bootstrap and writes a startup message to Roblox
-Studio's Output panel when executed as a plugin. **It does not create,
+loads a modular bootstrap, creates a Viora toolbar and mounts a dockable
+workspace panel. The window can be opened, hidden, resized, floated or docked.
+The toolbar button reflects its visibility. **It does not create,
 modify or delete UI in the current place.** No network requests are made.
 
 The code is intentionally minimal so future functionality can be added
@@ -107,13 +108,13 @@ A successful build alone does not mean all future features are available.
 ## Usage
 
 1. Open Roblox Studio with the local Viora plugin installed.
-2. Open **View → Output** if the Output panel is not already visible.
-3. Confirm that the plugin reports `[Viora] Viora 0.1.0-dev foundation loaded`.
+2. In the **Plugins** tab, click the **Viora** toolbar button.
+3. Dock, float or resize the panel with Studio's window controls.
+4. Hide it using the toolbar, the window close control or **Hide panel**.
+5. If initialization fails, open **View → Output** and check for a Viora warning.
 
-There is no interactive panel in this version. Running it should not
-modify the open experience. If the startup message is missing, verify
-that the plugin model was installed as a Studio plugin and that the
-script is enabled.
+The panel shows its status and version. No game UI is edited, and AI
+generation is not yet available.
 
 ## Project structure
 
@@ -124,10 +125,14 @@ Viora-Roblox-Plug-In/
 ├── rokit.toml
 ├── src/
 │   ├── init.server.luau
-│   └── Core/
-│       ├── Bootstrap.luau
-│       ├── Config.luau
-│       └── Logger.luau
+│   ├── Core/
+│   │   ├── Bootstrap.luau
+│   │   ├── Config.luau
+│   │   └── Logger.luau
+│   ├── Studio/DockController.luau
+│   └── UI/
+│       ├── Panel.luau
+│       └── Theme.luau
 ├── docs/ARCHITECTURE.md
 ├── tests/test_scaffold.py
 ├── LICENSE
@@ -147,9 +152,9 @@ python3 -m unittest discover -s tests -v
 ```
 
 These tests verify the Rojo mapping, required files, licensing,
-documentation and the source structure. GitHub Actions additionally
+documentation, panel wiring and lifecycle structure. GitHub Actions additionally
 builds the Rojo model. These checks do **not** replace testing the
-loaded plugin in Roblox Studio.
+loaded plugin in Roblox Studio. See the [Studio smoke test](docs/STUDIO_TESTING.md).
 
 ## Privacy and safety principles
 

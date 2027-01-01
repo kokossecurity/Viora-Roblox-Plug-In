@@ -47,16 +47,49 @@ class ScaffoldTests(unittest.TestCase):
                     r"(?m)^\s*(?:local\s+\w+\s*=\s*)?plugin\s*[:=]",
                 )
 
-    def test_no_network_or_ui_side_effects_in_initial_bootstrap(self) -> None:
+    def test_no_network_or_dynamic_execution(self) -> None:
         runtime = "\n".join(
             path.read_text(encoding="utf-8")
             for path in (ROOT / "src").rglob("*.luau")
         )
         self.assertNotRegex(
-            runtime,
-            r"HttpService|HttpGet|PostAsync|CreateDockWidgetPluginGui|"
-            r"Instance\.new|loadstring",
+            runtime, r"HttpService|HttpGet|PostAsync|RequestAsync|loadstring"
         )
+
+    def test_dock_controller_wiring(self) -> None:
+        controller = source("src/Studio/DockController.luau")
+        for token in (
+            "CreateDockWidgetPluginGuiAsync(Config.WidgetId, info)",
+            "Enum.InitialDockState.Right",
+            "CreateToolbar(Config.Name)",
+            'GetPropertyChangedSignal("Enabled")',
+            "button:SetActive(createdWidget.Enabled)",
+            "createdWidget:BindToClose",
+            "setVisible(not createdWidget.Enabled)",
+            "view.CloseButton.Activated:Connect",
+        ):
+            self.assertIn(token, controller)
+
+    def test_unload_cleanup(self) -> None:
+        controller = source("src/Studio/DockController.luau")
+        self.assertLess(controller.index("Unloading:Connect(dispose)"),
+                        controller.index("CreateDockWidgetPluginGuiAsync"))
+        for token in ("connection:Disconnect()", "widget:Destroy()",
+                      "toolbar:Destroy()", "createdWidget:Destroy()",
+                      "if disposed then", "dispose()"):
+            self.assertIn(token, controller)
+
+    def test_panel_is_scrollable_and_mounted_inside_widget(self) -> None:
+        panel = source("src/UI/Panel.luau")
+        self.assertIn('Instance.new("ScrollingFrame")', panel)
+        self.assertIn("Enum.AutomaticSize.Y", panel)
+        self.assertIn("root.Parent = widget", panel)
+        self.assertIn("CloseButton = close", panel)
+        self.assertNotRegex(panel, r"game:GetService|workspace\.|StarterGui")
+
+    def test_bootstrap_connects_existing_architecture(self) -> None:
+        self.assertIn("pcall(DockController.start, studioPlugin)",
+                      source("src/Core/Bootstrap.luau"))
 
     def test_toolchain_is_pinned(self) -> None:
         tools = tomllib.loads(source("rokit.toml"))["tools"]

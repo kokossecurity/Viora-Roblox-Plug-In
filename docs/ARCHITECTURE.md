@@ -12,8 +12,11 @@ relative to that root, so no modules need to live inside a game service.
   compose independent subsystems.
 - `src/Core/Config.luau` holds stable names, versions and widget identifiers.
 - `src/Core/Logger.luau` standardizes diagnostics.
-- The Studio UI, prompt processing, AI transports and editing tools are not
-  present yet. They will be isolated in dedicated modules when implemented.
+- `src/Studio/DockController.luau` owns the widget, toolbar, visibility
+  synchronization, event connections and unload cleanup.
+- `src/UI/Panel.luau` mounts native widget content without accessing the
+  place hierarchy. `src/UI/Theme.luau` defines its palette.
+- Prompt processing, AI transports and editing tools are not present yet.
 
 ## Expected future boundaries
 
@@ -36,4 +39,7 @@ execute model-generated Luau solely because a provider returned it.
 - `.github/workflows/validate.yml`: scaffold checks and Rojo build.
 
 A successful Rojo build confirms packaging, not correct behavior inside
-Roblox Studio. Interactive plugin behavior requires a Studio smoke test.
+Roblox Studio. Interactive plugin behavior requires the [Studio smoke test](STUDIO_TESTING.md).
+The widget is initially closed and lets Studio restore its previous state.
+Unloading disconnects listeners and destroys owned UI, including on failed
+initialization or unloading during asynchronous widget creation.
