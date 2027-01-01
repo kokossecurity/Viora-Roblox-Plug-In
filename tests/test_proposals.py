@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 from bridge.proposals import ProposalError, MAX_JSON_BYTES, parse_proposal, validate_proposal
 from bridge.providers import Provider, ProviderError
@@ -54,6 +54,17 @@ class ProposalValidationTests(unittest.TestCase):
             model.server.response = provider_reply(json.dumps(VALID), finish_reason="length")
             with self.assertRaises(ProviderError):
                 model.provider.propose("make a menu", None)
+
+    def test_provider_rejects_escaped_credential_in_proposal(self):
+        provider = Provider("openai", "test-model", api_key="test-key")
+        response = MagicMock(status=200)
+        response.getheader.return_value = "application/json"
+        raw = json.dumps(dict(VALID, summary="test-key")).replace("test-key", "test" + chr(92) + "u002dkey")
+        response.read.return_value = provider_reply(raw)
+        with patch("bridge.providers.http.client.HTTPSConnection") as factory:
+            factory.return_value.getresponse.return_value = response
+            with self.assertRaises(ProviderError):
+                provider.propose("make a menu", None)
 
     def test_provider_rejects_plain_advice_in_proposal_mode(self):
         with test_providers.FakeModel() as model:
